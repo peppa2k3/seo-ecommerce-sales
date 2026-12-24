@@ -1,3 +1,10 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+// Resolve against backend/ even when scripts run from the workspace root.
+const envFile = fileURLToPath(new URL('../../.env', import.meta.url));
+if (process.env.NODE_ENV !== 'test' && existsSync(envFile)) process.loadEnvFile(envFile);
+
 const req = (k) => { const v = process.env[k]; if (!v) throw new Error(`Missing env ${k}`); return v; };
 const secret = (k) => { const v = req(k); if (v.length < 32) throw new Error(`${k} must be >= 32 chars`); return v; };
 export const env = Object.freeze({

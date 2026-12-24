@@ -20,12 +20,16 @@ export async function sget<T = any>(path: string, opts: { revalidate?: number } 
 
 /** Missing resource: consult the 301/302 table (old slugs) before returning a real 404 (never a soft 404). */
 export async function missing(path: string): Promise<never> {
+  let target: { to: string; code: number } | undefined;
   try {
     const r = await fetch(`${API}/seo/redirect?path=${encodeURIComponent(path)}`, { next: { revalidate: 60 } });
-    const to = r.ok ? (await r.json())?.data?.to : null;
-    if (to) { const code = (await r.clone().json().catch(() => null))?.data?.code; if (code === 302 || code === 307) redirect(to); permanentRedirect(to); }
-  } catch (e: any) { if (e?.digest?.startsWith?.('NEXT_REDIRECT')) throw e; }
-  notFound();
+    if (r.ok) target = (await r.json())?.data;
+  } catch {
+    notFound();
+  }
+  if (!target?.to || target.to === path) notFound();
+  if (target.code === 302 || target.code === 307) redirect(target.to);
+  permanentRedirect(target.to);
 }
 
 /** Map the API's `seo` block to Next metadata. `noindex` forces noindex (filters, pagination variants, utility pages). */

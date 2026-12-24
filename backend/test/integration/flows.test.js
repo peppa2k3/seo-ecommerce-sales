@@ -61,3 +61,52 @@ test('refresh token reuse revokes the family', { skip }, async () => {
   await assert.rejects(auth.refresh(t1.refreshToken, {}), { code: 'UNAUTHORIZED' });   // replay of the old token
   await assert.rejects(auth.refresh(t2.refreshToken, {}), { code: 'UNAUTHORIZED' });   // whole family is dead
 });
+
+test('only one checkout can consume a cart, including delayed retries', { skip }, async () => {
+  const product = new mongoose.Types.ObjectId();
+  await M.Product.create({ _id: product, brand: new mongoose.Types.ObjectId(), primaryCategory: new mongoose.Types.ObjectId(), name: 'Race', slug: 'race', sku: 'RACE', kind: 'part',
+    status: 'published', pricing: { mode: 'public', publicPrice: 1000 } });
+  await M.Inventory.create({ product, onHand: 10 });
+  const ownerFilter = { guestId: 'race' };
+  const cart = await M.Cart.create({ ...ownerFilter, items: [{ product, qty: 1 }] });
+  const run = () => orders.checkout({ ownerFilter, cartId: String(cart._id), contact: co, shippingAddress: addr, paymentMethod: 'cod' });
+  const results = await Promise.allSettled([run(), run(), run()]);
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+  for (const r of results) if (r.status === 'rejected') assert.equal(r.reason.code, 'CART_CHANGED');
+  assert.equal(await M.Order.countDocuments({ 'items.product': product }), 1);
+  assert.equal((await M.Inventory.findOne({ product })).reserved, 1);
+  await orders.setCartItem(ownerFilter, ownerFilter, product, 2);
+  await assert.rejects(run(), { code: 'CART_CHANGED' });
+  assert.equal((await orders.viewCart(ownerFilter)).lines[0].qty, 2);
+});
+
+test('checkout rollback preserves rejected items and removal works after unpublishing or deletion', { skip }, async () => {
+  const ownerFilter = { guestId: 'blocked' };
+  const product = new mongoose.Types.ObjectId();
+  await M.Product.create({ _id: product, brand: new mongoose.Types.ObjectId(), primaryCategory: new mongoose.Types.ObjectId(), name: 'Hidden', sku: 'HIDDEN', slug: 'hidden', kind: 'part', status: 'draft' });
+  const deleted = new mongoose.Types.ObjectId();
+  await M.Cart.create({ ...ownerFilter, items: [{ product, qty: 1 }, { product: deleted, qty: 2 }] });
+  await assert.rejects(orders.checkout({ ownerFilter }), { code: 'CART_HAS_UNBUYABLE_ITEMS' });
+  assert.equal((await orders.viewCart(ownerFilter)).rejected.length, 2);
+  for (const id of [product, deleted]) await orders.setCartItem(ownerFilter, ownerFilter, id, 0);
+  assert.equal((await M.Cart.findOne(ownerFilter)).items.length, 0);
+  await assert.rejects(orders.setCartItem(ownerFilter, ownerFilter, product, 1), { code: 'NOT_FOUND' });
+});
+
+test('expiry rechecks the scanned candidates and counts only successful cancellations', { skip }, async t => {
+  const past = new Date(Date.now() - 60000);
+  const candidates = await Promise.all(['confirmed', 'paid', 'extended', 'cod', 'expired'].map(code =>
+    M.Order.create({ code, paymentMethod: 'bank_transfer', reservationExpiresAt: past })));
+  const [confirmed, paid, extended, cod, expired] = candidates;
+  await orders.changeStatus(confirmed._id, 'confirmed', {});
+  await M.Order.updateOne({ _id: paid._id }, { paymentStatus: 'paid' });
+  await M.Order.updateOne({ _id: extended._id }, { reservationExpiresAt: new Date(Date.now() + 600000) });
+  await M.Order.updateOne({ _id: cod._id }, { paymentMethod: 'cod' });
+  // Simulate a stale scan. The transaction still reads each current order from MongoDB.
+  t.mock.method(M.Order, 'find', () => ({ select: () => ({ lean: async () => candidates }) }));
+  assert.equal(await orders.expireStaleReservations(), 1);
+  assert.equal((await M.Order.findById(confirmed._id)).status, 'confirmed');
+  for (const o of [paid, extended, cod]) assert.equal((await M.Order.findById(o._id)).status, 'pending');
+  assert.equal((await M.Order.findById(expired._id)).status, 'cancelled');
+  assert.equal(await orders.expireStaleReservations(), 0);
+});

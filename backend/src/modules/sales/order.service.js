@@ -18,11 +18,23 @@ const nextCode = async (prefix) => {
 /** Cart is repriced from DB on every read: price/stock changes are never trusted from the client. */
 export async function viewCart(ownerFilter, viewer) {
   const cart = await Cart.findOne(ownerFilter).lean();
-  const products = await Product.find({ _id: { $in: (cart?.items ?? []).map((i) => i.product) } }).lean();
-  const byId = new Map(products.map((p) => [String(p._id), p]));
-  return priceCart((cart?.items ?? []).filter((i) => byId.has(String(i.product))).map((i) => ({ product: byId.get(String(i.product)), qty: i.qty })), viewer);
+  return { cartId: cart?._id ?? null, ...await priceItems(cart?.items ?? [], viewer) };
 }
+
+async function priceItems(items, viewer, session = null) {
+  const products = await Product.find({ _id: { $in: items.map(i => i.product) } }).session(session).lean();
+  const byId = new Map(products.map(p => [String(p._id), p]));
+  // Keep deleted products visible as rejected lines so the buyer can remove them.
+  return priceCart(items.map(i => ({
+    product: byId.get(String(i.product)) ?? { _id: i.product, status: 'deleted' },
+    qty: i.qty,
+  })), viewer);
+}
+
 export async function setCartItem(ownerFilter, ownerFields, productId, qty) {
+  if (qty === 0) {
+    return Cart.findOneAndUpdate(ownerFilter, { $pull: { items: { product: productId } } }, { new: true });
+  }
   const p = await Product.findOne({ _id: productId, status: 'published' }); if (!p) throw notFound('Product');
   const ttl = ownerFields.guestId ? { expiresAt: new Date(Date.now() + 30 * 864e5) } : {};
   const cart = (await Cart.findOne(ownerFilter)) ?? new Cart({ ...ownerFields, ...ttl });
@@ -31,11 +43,15 @@ export async function setCartItem(ownerFilter, ownerFields, productId, qty) {
   await cart.save(); return cart;
 }
 
-export async function checkout({ ownerFilter, viewer, userId, contact, shippingAddress, paymentMethod, promoCode, note }) {
-  const priced = await viewCart(ownerFilter, viewer);
-  if (priced.rejected.length) throw new DomainError('CART_HAS_UNBUYABLE_ITEMS', 'Some items must be requested by quotation or are unavailable', { details: priced.rejected });
-  if (!priced.lines.length) throw new DomainError('CART_EMPTY', 'Cart is empty');
+export async function checkout({ ownerFilter, cartId, viewer, userId, contact, shippingAddress, paymentMethod, promoCode, note }) {
   return withTx(async (session) => {
+    // Claim one cart per transaction. A failed order rolls back the deletion.
+    const filter = cartId ? { ...ownerFilter, _id: cartId } : ownerFilter;
+    const cart = await Cart.findOneAndDelete(filter, { session }).lean();
+    if (!cart && cartId) throw new DomainError('CART_CHANGED', 'Cart changed or already checked out', { status: 409 });
+    if (!cart?.items.length) throw new DomainError('CART_EMPTY', 'Cart is empty');
+    const priced = await priceItems(cart.items, viewer, session);
+    if (priced.rejected.length) throw new DomainError('CART_HAS_UNBUYABLE_ITEMS', 'Some items must be requested by quotation or are unavailable', { details: priced.rejected });
     let discount = 0, promo = null;
     if (promoCode) {
       promo = await Promotion.findOne({ code: promoCode.toUpperCase() }).session(session);
@@ -56,7 +72,6 @@ export async function checkout({ ownerFilter, viewer, userId, contact, shippingA
       statusHistory: [{ from: null, to: S.PENDING, at: new Date() }], reservationExpiresAt: new Date(Date.now() + env.reservationTtlMin * 60000),
     }], { session });
     if (promo) await PromotionUsage.create([{ promotion: promo._id, user: userId, email: contact.email, order: order._id }], { session });
-    await Cart.deleteOne(ownerFilter, { session });
     return order;
   }).then(async (order) => { // after commit; mail failure must never fail the order
     const n = getNotifier(), d = { code: order.code, total: order.total, contact: order.contact };
@@ -65,9 +80,20 @@ export async function checkout({ ownerFilter, viewer, userId, contact, shippingA
   });
 }
 
-export async function changeStatus(orderId, to, { by, note, shippingFee }) {
+export function changeStatus(orderId, to, options) {
+  return transition(orderId, to, options);
+}
+
+const expired = now => ({
+  status: S.PENDING, paymentMethod: { $ne: 'cod' }, paymentStatus: 'unpaid',
+  reservationExpiresAt: { $lt: now },
+});
+
+async function transition(orderId, to, { by, note, shippingFee }, conditions = null) {
   return withTx(async (session) => {
-    const o = await Order.findById(orderId).session(session); if (!o) throw notFound('Order');
+    const o = await Order.findOne({ _id: orderId, ...conditions }).session(session);
+    if (!o && conditions) return null;
+    if (!o) throw notFound('Order');
     assertTransition(o.status, to);
     const items = o.items.map((i) => ({ product: i.product, qty: i.qty }));
     const effect = stockEffect(o.status, to);
@@ -84,9 +110,20 @@ export async function changeStatus(orderId, to, { by, note, shippingFee }) {
 
 /** Run periodically (cron/worker): cancels unconfirmed orders whose reservation expired -> releases stock. */
 export async function expireStaleReservations(now = new Date()) {
-  const stale = await Order.find({ status: S.PENDING, paymentMethod: { $ne: 'cod' }, paymentStatus: 'unpaid', reservationExpiresAt: { $lt: now } }).select('_id').lean();
-  for (const { _id } of stale) await changeStatus(_id, S.CANCELLED, { note: 'reservation expired' }).catch(() => {});
-  return stale.length;
+  const conditions = expired(now);
+  const stale = await Order.find(conditions).select('_id').lean();
+  let cancelled = 0;
+  const failures = [];
+  for (const { _id } of stale) {
+    try {
+      // Recheck eligibility on every transaction retry, including after staff updates.
+      if (await transition(_id, S.CANCELLED, { note: 'reservation expired' }, conditions)) cancelled++;
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, 'Failed to expire reservations');
+  return cancelled;
 }
 
 /** After login: fold the anonymous cart (cookie gid) into the user's cart, summing quantities (cap 9999), then drop it. */

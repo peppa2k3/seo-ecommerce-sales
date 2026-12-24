@@ -39,7 +39,7 @@ export function publicSalesRoutes() {
     const promo = await Promotion.findOne({ code: req.body.code.toUpperCase() });
     ok(res, evaluatePromotion(promo, { lines: priced.lines, userUsageCount: 0 })); // final per-user check happens inside checkout transaction
   }));
-  r.post('/checkout', optionalAuth, rateLimit({ windowMs: 60 * 60 * 1000, limit: 30 }), validate(z.object({ contact, shippingAddress: z.object({ line1: z.string().min(3), ward: z.string().optional(), district: z.string().optional(), province: z.string().min(2) }), paymentMethod: z.enum(['cod', 'bank_transfer']), promoCode: z.string().optional(), note: z.string().max(500).optional() })),
+  r.post('/checkout', optionalAuth, rateLimit({ windowMs: 60 * 60 * 1000, limit: 30 }), validate(z.object({ cartId: z.string().regex(/^[a-f0-9]{24}$/i).optional(), contact, shippingAddress: z.object({ line1: z.string().min(3), ward: z.string().optional(), district: z.string().optional(), province: z.string().min(2) }), paymentMethod: z.enum(['cod', 'bank_transfer']), promoCode: z.string().optional(), note: z.string().max(500).optional() })),
     asyncHandler(async (req, res) => { const o = await owner(req, res); created(res, await orders.checkout({ ownerFilter: o.filter, viewer: req.user, userId: req.user?.id, ...req.body })); }));
   r.get('/orders/mine', requireAuth, asyncHandler(async (req, res) => ok(res, await Order.find({ user: req.user.id }).sort({ createdAt: -1 }).limit(50).lean())));
   r.get('/orders/track', validate(z.object({ code: z.string(), phone: z.string() }), 'query'), asyncHandler(async (req, res) => { // guest order tracking: code + phone must both match

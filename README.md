@@ -3,7 +3,7 @@
 Monorepo: `backend/` (Express + MongoDB), `frontend/` (Next.js 14 App Router + Tailwind), `deploy/` (Nginx, PM2, backup), `docs/`.
 **Đọc trước:** `docs/DEVELOPMENT_ROADMAP.md` (trạng thái xác minh thật), `docs/OPEN_QUESTIONS.md` (điểm cần bạn xác nhận).
 
-## Chạy dev (cần Node ≥ 20, Docker cho MongoDB)
+## Chạy dev (cần Node ≥ 20.12, Docker cho MongoDB)
 ```bash
 docker compose -f docker-compose.dev.yml up -d           # MongoDB replica set (bắt buộc cho transaction)
 cd backend  && cp .env.example .env                       # sửa MONGODB_URI=mongodb://localhost:27017/shop?replicaSet=rs0
@@ -18,9 +18,9 @@ Việc đầu tiên trong Admin: **Cấu hình website** (hotline, Zalo, GA4…)
 
 ## Kiểm thử
 ```bash
-cd backend && npm test                                   # 16 test domain (không cần DB)
-MONGODB_URI_TEST='mongodb://localhost:27017/shop_test?replicaSet=rs0' npm run test:integration   # 4 luồng cần Mongo RS
-cd ../frontend && npm run typecheck && npm run build
+cd backend && npm test                                   # test nghiệp vụ và cấu hình (không cần DB)
+MONGODB_URI_TEST='mongodb://localhost:27017/shop_test?replicaSet=rs0' npm run test:integration   # kiểm thử tích hợp cần Mongo RS
+cd ../frontend && npm test && npm run typecheck && npm run build
 ```
 
 ## Deploy (1 VPS, Docker)

@@ -7,18 +7,19 @@ import { track, item } from '@/lib/analytics';
 import { vnd } from '@/lib/format';
 
 export default function Checkout() {
-  const { user } = useAuth(); const { refresh } = useCart();
+  const { user, ready } = useAuth(); const { refresh } = useCart();
   const [cart, setCart] = useState<any>(null); const [banks, setBanks] = useState<any[]>([]);
   const [f, setF] = useState({ fullName: '', phone: '', email: '', line1: '', ward: '', district: '', province: '', note: '', paymentMethod: 'cod', promoCode: '' });
   const [promo, setPromo] = useState<any>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [done, setDone] = useState<any>(null);
   const set = (k: string) => (e: any) => setF((s) => ({ ...s, [k]: e.target.value }));
 
-  useEffect(() => { api('/shop/cart').then((r) => { if (r.ok) { setCart(r.data); track('begin_checkout', { currency: 'VND', value: r.data.subtotal }); } }); api('/content/config').then((r) => setBanks(r.data?.config?.bankAccounts ?? [])); }, []);
+  useEffect(() => { if (!ready) return; api('/shop/cart').then((r) => { if (r.ok) { setCart(r.data); track('begin_checkout', { currency: 'VND', value: r.data.subtotal }); } }); api('/content/config').then((r) => setBanks(r.data?.config?.bankAccounts ?? [])); }, [ready, user]);
   async function checkPromo() { const r = await api('/shop/cart/promo/validate', { body: { code: f.promoCode } }); setPromo(r.ok ? r.data : { valid: false, reason: errMsg(r) }); }
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(null); setBusy(true);
-    const r = await api('/shop/checkout', { body: { contact: { fullName: f.fullName, phone: f.phone, email: f.email || undefined }, shippingAddress: { line1: f.line1, ward: f.ward || undefined, district: f.district || undefined, province: f.province }, paymentMethod: f.paymentMethod, promoCode: f.promoCode || undefined, note: f.note || undefined } });
+    const r = await api('/shop/checkout', { body: { cartId: cart.cartId, contact: { fullName: f.fullName, phone: f.phone, email: f.email || undefined }, shippingAddress: { line1: f.line1, ward: f.ward || undefined, district: f.district || undefined, province: f.province }, paymentMethod: f.paymentMethod, promoCode: f.promoCode || undefined, note: f.note || undefined } });
     setBusy(false);
+    if (r.error?.code === 'CART_CHANGED') return setErr('Giỏ hàng đã thay đổi hoặc đơn đã được tạo. Vui lòng kiểm tra đơn hàng trước khi đặt lại.');
     if (!r.ok) return setErr(r.error?.code === 'INSUFFICIENT_STOCK' ? 'Một sản phẩm không đủ tồn kho. Vui lòng kiểm tra lại giỏ hàng.' : errMsg(r));
     setDone(r.data); refresh();
     track('purchase', { transaction_id: r.data.code, currency: 'VND', value: r.data.total, items: r.data.items.map((i: any) => item({ sku: i.sku, name: i.name, price: i.unitPrice, qty: i.qty })) });

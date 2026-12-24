@@ -2,14 +2,15 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api, errMsg } from '@/lib/client';
-import { useCart, useQuote } from '@/lib/providers';
+import { useAuth, useCart, useQuote } from '@/lib/providers';
 import { vnd } from '@/lib/format';
 
 export default function CartPage() {
   const [cart, setCart] = useState<any>(null); const [msg, setMsg] = useState<string | null>(null);
+  const { ready, user } = useAuth();
   const { refresh } = useCart(); const quote = useQuote();
   const load = useCallback(async () => { const r = await api('/shop/cart'); if (r.ok) setCart(r.data); await refresh(); }, [refresh]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (ready) load(); }, [load, ready, user]);
   async function setQty(id: string, qty: number) { const r = await api(`/shop/cart/items/${id}`, { method: 'PUT', body: { qty } }); if (!r.ok) setMsg(errMsg(r)); load(); }
   if (!cart) return <div className="container-x py-10">Đang tải giỏ hàng…</div>;
   const blocked = cart.rejected as { productId: string; reason: string }[];
@@ -17,7 +18,7 @@ export default function CartPage() {
     <div className="container-x py-6">
       
       <h1 className="mb-4 text-2xl font-bold">Giỏ hàng</h1>
-      {cart.lines.length === 0 && <p className="card p-6 text-center">Giỏ hàng trống. <Link className="underline" href="/">Tiếp tục mua sắm</Link></p>}
+      {cart.lines.length === 0 && !blocked.length && <p className="card p-6 text-center">Giỏ hàng trống. <Link className="underline" href="/">Tiếp tục mua sắm</Link></p>}
       {cart.lines.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
           <div className="card divide-y">
