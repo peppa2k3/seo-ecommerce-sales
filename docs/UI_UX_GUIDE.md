@@ -1,0 +1,6 @@
+# UI_UX_GUIDE — rút ra từ 2 ảnh tham khảo (Đức Lan). Giai đoạn đầu: chỉ cần cấu trúc, chưa trau chuốt.
+**Header**: thanh trên (tuyển dụng, giờ làm việc, tổng đài, ngôn ngữ) → logo + nút **Danh mục sản phẩm** + ô tìm kiếm có chọn phạm vi + **Tài khoản / In báo giá (đếm) / Giỏ hàng (đếm)** → menu: Trang chủ, Video(NEW), Sản phẩm▾, Thương hiệu▾, Chính sách mua hàng▾, Tin tức▾, Báo giá, Liên hệ, Đội ngũ kinh doanh, Hotline nổi bật.
+**Thân trang chủ**: Hero banner → 6 nút danh mục nhanh (Máy các loại, Mực–Từ, Hộp mực–Cụm trống, Linh kiện, Chip, In phun) → khối **Tìm theo máy** (chọn thương hiệu → 2 select phụ thuộc → Tìm kiếm) bên cạnh **lưới logo thương hiệu** (Ricoh, Toshiba, Canon, Sharp, Fujifilm, Kyocera, Konica Minolta, HP, Samsung, Epson, Brother, Pantum) → 2 banner "Sản phẩm mới"/"Sản phẩm nổi bật" → các khối danh mục (vd. "Máy văn phòng" có tab "Máy in Laser") dạng lưới thẻ sản phẩm.
+**Nổi cố định**: Tư vấn Zalo, Fanpage, số điện thoại, nút lên đầu trang.
+**Ánh xạ sang backend**: select 1/2/3 của "Tìm theo máy" = Brand → Model → ProductType (API `/catalog/machines/...`); "In báo giá" = `/shop/quotes`; "Giỏ hàng" = `/shop/cart`; nút danh mục nhanh = Category cấp 1.
+**Phong cách**: nền sáng, màu chủ đạo xanh dương, nút xanh bo góc, logo đỏ. Responsive & hiệu ứng: để giai đoạn sau.

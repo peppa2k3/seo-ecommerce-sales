@@ -1,0 +1,101 @@
+import mongoose from 'mongoose';
+import { Cart, Product, Order, Counter, Promotion, PromotionUsage } from '../../models/index.js';
+import { DomainError, notFound } from '../../shared/errors.js';
+import { priceCart, computeTotals } from '../../domain/cart.js';
+import { evaluatePromotion } from '../../domain/promotion.js';
+import { assertTransition, stockEffect, ORDER_STATUS as S } from '../../domain/orderStateMachine.js';
+import * as inventory from './inventory.service.js';
+import { env } from '../../config/env.js';
+import { getNotifier } from '../auth/notifier.js';
+
+const withTx = async (fn) => { const s = await mongoose.startSession(); try { let r; await s.withTransaction(async () => { r = await fn(s); }); return r; } finally { await s.endSession(); } };
+const nextCode = async (prefix) => {
+  const ym = new Date().toISOString().slice(0, 7).replace('-', '');
+  const c = await Counter.findOneAndUpdate({ _id: `${prefix}-${ym}` }, { $inc: { seq: 1 } }, { upsert: true, new: true });
+  return `${prefix}${ym}-${String(c.seq).padStart(5, '0')}`;
+};
+
+/** Cart is repriced from DB on every read: price/stock changes are never trusted from the client. */
+export async function viewCart(ownerFilter, viewer) {
+  const cart = await Cart.findOne(ownerFilter).lean();
+  const products = await Product.find({ _id: { $in: (cart?.items ?? []).map((i) => i.product) } }).lean();
+  const byId = new Map(products.map((p) => [String(p._id), p]));
+  return priceCart((cart?.items ?? []).filter((i) => byId.has(String(i.product))).map((i) => ({ product: byId.get(String(i.product)), qty: i.qty })), viewer);
+}
+export async function setCartItem(ownerFilter, ownerFields, productId, qty) {
+  const p = await Product.findOne({ _id: productId, status: 'published' }); if (!p) throw notFound('Product');
+  const ttl = ownerFields.guestId ? { expiresAt: new Date(Date.now() + 30 * 864e5) } : {};
+  const cart = (await Cart.findOne(ownerFilter)) ?? new Cart({ ...ownerFields, ...ttl });
+  cart.items = cart.items.filter((i) => String(i.product) !== String(productId));
+  if (qty > 0) cart.items.push({ product: productId, qty });
+  await cart.save(); return cart;
+}
+
+export async function checkout({ ownerFilter, viewer, userId, contact, shippingAddress, paymentMethod, promoCode, note }) {
+  const priced = await viewCart(ownerFilter, viewer);
+  if (priced.rejected.length) throw new DomainError('CART_HAS_UNBUYABLE_ITEMS', 'Some items must be requested by quotation or are unavailable', { details: priced.rejected });
+  if (!priced.lines.length) throw new DomainError('CART_EMPTY', 'Cart is empty');
+  return withTx(async (session) => {
+    let discount = 0, promo = null;
+    if (promoCode) {
+      promo = await Promotion.findOne({ code: promoCode.toUpperCase() }).session(session);
+      const used = userId ? await PromotionUsage.countDocuments({ promotion: promo?._id, user: userId }).session(session) : 0;
+      const ev = evaluatePromotion(promo, { lines: priced.lines, userUsageCount: used });
+      if (!ev.valid) throw new DomainError(ev.reason, 'Promotion not applicable');
+      // atomic usage-limit guard (race-safe)
+      const g = await Promotion.updateOne({ _id: promo._id, $or: [{ usageLimit: null }, { usageLimit: { $exists: false } }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }] }, { $inc: { usedCount: 1 } }, { session });
+      if (g.modifiedCount !== 1) throw new DomainError('PROMO_USAGE_LIMIT', 'Promotion exhausted');
+      discount = ev.discount;
+    }
+    const items = priced.lines.map((l) => ({ product: l.productId, qty: l.qty }));
+    await inventory.reserve(items, { kind: 'checkout' }, session);
+    const totals = computeTotals({ subtotal: priced.subtotal, discount, shippingFee: 0 }); // shipping set by staff: Q4
+    const [order] = await Order.create([{
+      code: await nextCode('DH'), user: userId, contact, shippingAddress, paymentMethod, note, promoCode: promo?.code, ...totals,
+      items: priced.lines.map((l) => ({ product: l.productId, sku: l.sku, name: l.name, qty: l.qty, unitPrice: l.unitPrice, lineTotal: l.lineTotal })),
+      statusHistory: [{ from: null, to: S.PENDING, at: new Date() }], reservationExpiresAt: new Date(Date.now() + env.reservationTtlMin * 60000),
+    }], { session });
+    if (promo) await PromotionUsage.create([{ promotion: promo._id, user: userId, email: contact.email, order: order._id }], { session });
+    await Cart.deleteOne(ownerFilter, { session });
+    return order;
+  }).then(async (order) => { // after commit; mail failure must never fail the order
+    const n = getNotifier(), d = { code: order.code, total: order.total, contact: order.contact };
+    await Promise.all([n.trySend('order-created', order.contact?.email, d), n.trySend('order-staff', env.staffEmail, d)]);
+    return order;
+  });
+}
+
+export async function changeStatus(orderId, to, { by, note, shippingFee }) {
+  return withTx(async (session) => {
+    const o = await Order.findById(orderId).session(session); if (!o) throw notFound('Order');
+    assertTransition(o.status, to);
+    const items = o.items.map((i) => ({ product: i.product, qty: i.qty }));
+    const effect = stockEffect(o.status, to);
+    if (effect === 'release') await inventory.release(items, { kind: 'order', id: String(o._id) }, session);
+    if (effect === 'commit') await inventory.commit(items, { kind: 'order', id: String(o._id) }, session);
+    if (to === S.CANCELLED && o.promoCode) await Promotion.updateOne({ code: o.promoCode }, { $inc: { usedCount: -1 } }, { session }); // usage returned (policy Q6)
+    if (to === S.CANCELLED) await PromotionUsage.deleteOne({ order: o._id }, { session });
+    if (shippingFee != null && o.status === S.PENDING) Object.assign(o, computeTotals({ subtotal: o.subtotal, discount: o.discount, shippingFee })); // editable only before confirmation
+    o.statusHistory.push({ from: o.status, to, by, note, at: new Date() }); o.status = to;
+    if (to !== S.PENDING) o.reservationExpiresAt = undefined;
+    await o.save({ session }); return o;
+  });
+}
+
+/** Run periodically (cron/worker): cancels unconfirmed orders whose reservation expired -> releases stock. */
+export async function expireStaleReservations(now = new Date()) {
+  const stale = await Order.find({ status: S.PENDING, paymentMethod: { $ne: 'cod' }, paymentStatus: 'unpaid', reservationExpiresAt: { $lt: now } }).select('_id').lean();
+  for (const { _id } of stale) await changeStatus(_id, S.CANCELLED, { note: 'reservation expired' }).catch(() => {});
+  return stale.length;
+}
+
+/** After login: fold the anonymous cart (cookie gid) into the user's cart, summing quantities (cap 9999), then drop it. */
+export async function mergeGuestCart(userId, guestId) {
+  const guest = await Cart.findOne({ guestId }); if (!guest) return;
+  const mine = (await Cart.findOne({ user: userId })) ?? new Cart({ user: userId });
+  for (const gi of guest.items) {
+    const ex = mine.items.find((i) => String(i.product) === String(gi.product));
+    if (ex) ex.qty = Math.min(9999, ex.qty + gi.qty); else mine.items.push({ product: gi.product, qty: gi.qty });
+  }
+  await mine.save(); await Cart.deleteOne({ _id: guest._id });
+}

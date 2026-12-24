@@ -1,0 +1,12 @@
+{
+  "name": "seo-ecommerce",
+  "private": true,
+  "workspaces": ["backend", "frontend"],
+  "scripts": {
+    "dev:api": "npm run dev -w backend",
+    "dev:web": "npm run dev -w frontend",
+    "test": "npm test -w backend",
+    "typecheck": "npm run typecheck -w frontend",
+    "build": "npm run build -w frontend"
+  }
+}

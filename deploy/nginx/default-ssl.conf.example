@@ -1,0 +1,4 @@
+# Replace example.vn; mount certs at /etc/letsencrypt (certbot --webroot or standalone).
+server { listen 80; server_name example.vn www.example.vn; location /.well-known/acme-challenge/ { root /var/www/certbot; } location / { return 301 https://example.vn$request_uri; } }
+server { listen 443 ssl http2; server_name www.example.vn; ssl_certificate /etc/letsencrypt/live/example.vn/fullchain.pem; ssl_certificate_key /etc/letsencrypt/live/example.vn/privkey.pem; return 301 https://example.vn$request_uri; }
+# Then copy the `server { ... }` body from default.conf into: server { listen 443 ssl http2; server_name example.vn; ssl_certificate ...; ssl_certificate_key ...; add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always; ... }

@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { @apply bg-page text-ink antialiased; }
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { @apply outline outline-2 outline-offset-2 outline-brand; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+}
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-outline { @apply inline-flex items-center justify-center gap-2 rounded-md border border-brand bg-white px-4 py-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft disabled:opacity-50; }
+  .btn-accent { @apply inline-flex items-center justify-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-50; }
+  .input { @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-400; }
+  .card { @apply rounded-lg border border-slate-200 bg-white; }
+  .container-x { @apply mx-auto w-full max-w-[1280px] px-4; }
+  .prose-lite { @apply max-w-none text-[15px] leading-7; }
+  .prose-lite h2 { @apply mt-6 mb-2 text-xl font-bold; }
+  .prose-lite h3 { @apply mt-5 mb-2 text-lg font-semibold; }
+  .prose-lite p, .prose-lite ul, .prose-lite ol { @apply my-3; }
+  .prose-lite ul { @apply list-disc pl-6; } .prose-lite ol { @apply list-decimal pl-6; }
+  .prose-lite a { @apply text-brand-dark underline; }
+  .prose-lite img { @apply my-3 h-auto max-w-full rounded; }
+  .prose-lite table { @apply my-3 w-full border-collapse text-sm; } .prose-lite th, .prose-lite td { @apply border border-slate-300 px-2 py-1 text-left; }
+}
