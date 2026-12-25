@@ -110,3 +110,55 @@ test('expiry rechecks the scanned candidates and counts only successful cancella
   assert.equal((await M.Order.findById(expired._id)).status, 'cancelled');
   assert.equal(await orders.expireStaleReservations(), 0);
 });
+
+async function salesQuote(sku, stock) {
+  const quotes = await import('../../src/modules/sales/quote.service.js');
+  const by = new mongoose.Types.ObjectId();
+  const p = await M.Product.create({ name: sku, sku, slug: sku.toLowerCase(), kind: 'part',
+    brand: new mongoose.Types.ObjectId(), primaryCategory: new mongoose.Types.ObjectId(),
+    status: 'published', pricing: { mode: 'quote' } });
+  await M.Inventory.create({ product: p._id, onHand: stock });
+  const q = await quotes.createQuote({ contact: co, items: [{ product: p._id, qty: 2 }] });
+  const contacted = await quotes.setQuoteStatus(q._id, 'contacted', by, 'Called');
+  const priced = await quotes.savePrices(q._id, { prices: [35000], revision: contacted.revision }, by);
+  return { by, p, q: priced, quotes, input: { revision: priced.revision, shippingAddress: addr, paymentMethod: 'cod' } };
+}
+
+test('quote conversion uses saved prices once even with two sales agents', { skip }, async () => {
+  const { by, p, q, quotes, input } = await salesQuote('QSALE', 10);
+  await assert.rejects(quotes.setQuoteStatus(q._id, 'won', by), { code: 'INVALID_TRANSITION' });
+  const run = () => orders.convertQuote(q._id, input, by);
+  const results = await Promise.allSettled([run(), run()]);
+  const successes = results.filter(r => r.status === 'fulfilled');
+  assert.equal(successes.length, 1, String(results[0].reason));
+  assert.equal(results.find(r => r.status === 'rejected').reason.code, 'QUOTE_CHANGED');
+  const order = successes[0].value;
+  assert.equal(order.total, 70000);
+  assert.equal(order.quoteCode, q.code);
+  assert.equal((await M.QuoteRequest.findById(q._id)).orderCode, order.code);
+  assert.equal((await M.Inventory.findOne({ product: p._id })).reserved, 2);
+  await orders.changeStatus(order._id, 'cancelled', { by });
+  assert.equal((await M.Inventory.findOne({ product: p._id })).reserved, 0);
+});
+
+test('changed prices and insufficient inventory never consume a quote', { skip }, async () => {
+  const { by, q, quotes, input } = await salesQuote('QLOW', 1);
+  const revised = await quotes.savePrices(q._id, { prices: [8000], revision: q.revision }, by);
+  await assert.rejects(quotes.savePrices(q._id, { prices: [10], revision: q.revision }, by), { code: 'QUOTE_CHANGED' });
+  await assert.rejects(orders.convertQuote(q._id, input, by), { code: 'QUOTE_CHANGED' });
+  await assert.rejects(orders.convertQuote(q._id, { ...input, revision: revised.revision }, by), { code: 'INSUFFICIENT_STOCK' });
+  assert.equal((await M.QuoteRequest.findById(q._id)).status, 'quoted');
+  assert.equal(await M.Order.countDocuments({ quoteCode: q.code }), 0);
+});
+
+test('customer totals exclude unpaid, cancelled, returned and refunded orders', { skip }, async () => {
+  const { customers } = await import('../../src/modules/sales/customers.js');
+  const phone = '0900000188';
+  await M.CustomerProfile.create({ phone, segment: 'VIP' });
+  await Promise.all(['completed', 'cancelled', 'returned', 'pending', 'delivered'].map((status, i) =>
+    M.Order.create({ code: 'CRM-' + i, status, paymentStatus: ['paid', 'paid', 'paid', 'unpaid', 'refunded'][i],
+      total: 100, contact: { ...co, phone }, paymentMethod: 'cod' })));
+  const { rows, total } = await customers({ skip: 0, limit: 10 }, phone);
+  assert.equal(total, 1);
+  assert.deepEqual([rows[0].orders, rows[0].paid, rows[0].segment], [5, 100, 'VIP']);
+});

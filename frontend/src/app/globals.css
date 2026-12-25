@@ -24,3 +24,10 @@
   .prose-lite img { @apply my-3 h-auto max-w-full rounded; }
   .prose-lite table { @apply my-3 w-full border-collapse text-sm; } .prose-lite th, .prose-lite td { @apply border border-slate-300 px-2 py-1 text-left; }
 }
+
+@media print {
+  body:has(.sale-sheet) > :not(main),
+  main:has(.sale-sheet) aside { display: none !important; }
+  main:has(.sale-sheet) > div { display: block; max-width: none; padding: 0; }
+  .sale-sheet tr { break-inside: avoid; }
+}

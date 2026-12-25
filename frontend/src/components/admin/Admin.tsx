@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, errMsg } from '@/lib/client';
 import { useAuth } from '@/lib/providers';
 import { hasPerm } from '@/lib/perm';
@@ -91,10 +91,24 @@ type Dlg = { title: string; fields: Field[]; row?: any; submit: (b: any) => Prom
 export function ResourcePage({ res }: { res: Resource }) {
   const { user } = useAuth(); const [rows, setRows] = useState<any[]>([]); const [meta, setMeta] = useState<any>({}); const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<Record<string, string>>({}); const [dlg, setDlg] = useState<Dlg>(null); const [msg, setMsg] = useState<string | null>(null);
-  const writable = !!user; // server enforces the real permission on every call
+  const sales = ['orders', 'quotes', 'customers'].includes(res.key);
+  const can = (key: string) => hasPerm(user?.permissions ?? [], key);
+  const writable = !!user && (!sales || can(res.key === 'quotes' ? 'quote:write' : 'order:write'));
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    if (!sales) return;
+    const q = new URLSearchParams(window.location.search).get('q') || '';
+    setSearch(q);
+    setFilter({ q });
+  }, [sales, res.key]);
+  const latest = useRef(0);
   const load = useCallback(async () => {
     const q = new URLSearchParams({ page: String(page), limit: '20', ...Object.fromEntries(Object.entries(filter).filter(([, v]) => v)) });
-    const r = await api(`${res.list}?${q}`); if (r.ok) { setRows(r.data); setMeta(r.meta ?? {}); setMsg(null); } else setMsg(errMsg(r));
+    const request = ++latest.current;
+    const r = await api(`${res.list}?${q}`).catch(() => null);
+    if (request !== latest.current) return;
+    if (!r) { setMsg('Lỗi kết nối'); return; }
+    if (r.ok) { setRows(r.data); setMeta(r.meta ?? {}); setMsg(null); } else setMsg(errMsg(r));
   }, [res.list, page, filter]);
   useEffect(() => { load(); }, [load]);
 
@@ -108,6 +122,10 @@ export function ResourcePage({ res }: { res: Resource }) {
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-xl font-bold">{res.title}</h1>
+        {sales && <form className="flex gap-2" onSubmit={e => { e.preventDefault(); setPage(1); setFilter({ ...filter, q: search.trim() }); }}>
+          <input className="input" aria-label="Tìm kiếm" placeholder={res.key === 'customers' ? 'Số điện thoại' : 'Mã hoặc số điện thoại'} value={search} onChange={e => setSearch(e.target.value)} />
+          <button className="btn-outline">Tìm</button>
+        </form>}
         {res.filters?.map((f) => <select key={f.name} aria-label={f.name} className="input !w-auto" value={filter[f.name] ?? ''} onChange={(e) => { setPage(1); setFilter({ ...filter, [f.name]: e.target.value }); }}><option value="">{f.name}: tất cả</option>{f.options.map((o) => <option key={o}>{o}</option>)}</select>)}
         {res.create && writable && <button className="btn" onClick={() => setDlg({ title: `Thêm — ${res.title}`, fields: res.create!.fields, submit: call(res.create!.path, 'POST') })}>+ Thêm</button>}
       </div>
@@ -118,8 +136,10 @@ export function ResourcePage({ res }: { res: Resource }) {
             <tr key={r._id} className="border-t align-top">
               {res.columns!.map((c) => <td key={c.key} className="max-w-xs truncate px-3 py-2" title={show(get(r, c.key))}>{show(get(r, c.key))}</td>)}
               <td className="whitespace-nowrap px-3 py-2 text-right">
-                {res.edit && <button className="mr-2 underline" onClick={() => setDlg({ title: `Sửa — ${res.title}`, fields: res.edit!.fields, row: r, submit: call(res.edit!.path(r), res.edit!.method ?? 'PATCH') })}>Sửa</button>}
-                {res.actions?.filter((a) => !a.when || a.when(r)).map((a) => <button key={a.label} className="mr-2 underline" onClick={() => runAction(a, r)}>{a.label}</button>)}
+                {sales && res.key !== 'customers' && <Link className="mr-3 font-semibold underline" href={`/admin/${res.key}/${r._id}`}>Chi tiết</Link>}
+                {res.key === 'customers' && can('order:read') && <Link className="mr-3 underline" href={`/admin/orders?q=${encodeURIComponent(r._id)}`}>Lịch sử mua</Link>}
+                {res.edit && writable && <button className="mr-2 underline" onClick={() => setDlg({ title: `Sửa — ${res.title}`, fields: res.edit!.fields, row: r, submit: call(res.edit!.path(r), res.edit!.method ?? 'PATCH') })}>Sửa</button>}
+                {writable && res.actions?.filter((a) => !a.when || a.when(r)).map((a) => <button key={a.label} className="mr-2 underline" onClick={() => runAction(a, r)}>{a.label}</button>)}
                 {res.remove && <button className="text-accent underline" onClick={() => window.confirm('Xoá mục này?') && call(res.remove!(r), 'DELETE')().then((m) => m && setMsg(m))}>Xoá</button>}
               </td>
             </tr>))}

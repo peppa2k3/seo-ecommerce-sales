@@ -1,10 +1,11 @@
+import { customers } from './customers.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import crypto from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import * as orders from './order.service.js';
 import * as quotes from './quote.service.js';
-import { Order, Promotion, QuoteRequest, Inventory, StockMovement } from '../../models/index.js';
+import { CustomerProfile, Order, Promotion, QuoteRequest, Inventory, StockMovement } from '../../models/index.js';
 import * as inv from './inventory.service.js';
 import { evaluatePromotion } from '../../domain/promotion.js';
 import { optionalAuth, requireAuth, requirePermission } from '../../middleware/auth.js';
@@ -56,8 +57,61 @@ export function publicSalesRoutes() {
 
 export function adminSalesRoutes() {
   const r = Router();
+  const phone = contact.shape.phone;
+  r.get('/customers', requirePermission('customer:read'), asyncHandler(async (req, res) => {
+    const page = paging(req.query);
+    const { rows, total } = await customers(page, phone.optional().parse(req.query.q));
+    ok(res, rows, { page: page.page, limit: page.limit, total });
+  }));
+  r.patch('/customers/:phone', requirePermission('customer:read', 'order:write'),
+    validate(z.object({ segment: z.string().trim().max(60).default(''), note: z.string().trim().max(1000).default('') })),
+    asyncHandler(async (req, res) => {
+      const key = phone.parse(req.params.phone);
+      if (!await Order.exists({ 'contact.phone': key })) throw notFound('Customer');
+      const profile = await CustomerProfile.findOneAndUpdate({ phone: key },
+        { $set: { ...req.body, updatedBy: req.user.id } }, { upsert: true, new: true });
+      await audit(req, 'customer.update', { kind: 'customer', id: profile._id }, null, req.body);
+      ok(res, profile);
+    }));
+  const revision = z.number().int().nonnegative();
+  const quoteId = validate(z.object({ id: oid }), 'params');
+  r.get('/quotes/:id', requirePermission('quote:read'), quoteId, asyncHandler(async (req, res) => {
+    const quote = await QuoteRequest.findById(req.params.id).lean();
+    if (!quote) throw notFound('Quote');
+    ok(res, quote);
+  }));
+  const writeQuote = requirePermission('quote:read', 'quote:write');
+  r.post('/quotes/:id/prices', writeQuote, quoteId,
+    validate(z.object({ revision, prices: z.array(z.number().int().positive().max(10000000000)).min(1).max(50) })),
+    asyncHandler(async (req, res) => {
+      const q = await quotes.savePrices(req.params.id, req.body, req.user.id);
+      await audit(req, 'quote.prices', { kind: 'quote', id: q._id }, null, req.body);
+      ok(res, q);
+    }));
+  r.post('/quotes/:id/email', writeQuote, quoteId, validate(z.object({ revision })),
+    asyncHandler(async (req, res) => {
+      await quotes.emailQuote(req.params.id, req.body.revision);
+      await audit(req, 'quote.email', { kind: 'quote', id: req.params.id }, null, req.body);
+      ok(res, { sent: true });
+    }));
+  r.post('/quotes/:id/convert', requirePermission('quote:read', 'quote:write', 'order:write', 'order:read'), quoteId,
+    validate(z.object({
+      revision, paymentMethod: z.enum(['cod', 'bank_transfer']),
+      shippingAddress: z.object({ line1: z.string().trim().min(3).max(300), province: z.string().trim().min(2).max(100) }),
+    })), asyncHandler(async (req, res) => {
+      const order = await orders.convertQuote(req.params.id, req.body, req.user.id);
+      await audit(req, 'quote.convert', { kind: 'quote', id: req.params.id }, null, { code: order.code });
+      created(res, order);
+    }));
   // Orders
-  r.get('/orders', requirePermission('order:read'), asyncHandler(async (req, res) => { const { page, limit, skip } = paging(req.query); const f = req.query.status ? { status: req.query.status } : {}; ok(res, await Order.find(f).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(), { page, limit, total: await Order.countDocuments(f) }); }));
+  r.get('/orders', requirePermission('order:read'), asyncHandler(async (req, res) => {
+    const { page, limit, skip } = paging(req.query);
+    const { q, status } = z.object({ q: z.string().trim().max(80).optional(), status: z.string().optional() }).parse(req.query);
+    const filter = status ? { status } : {};
+    if (q) filter.$or = [{ code: q.toUpperCase() }, { 'contact.phone': q }];
+    const rows = await Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean();
+    ok(res, rows, { page, limit, total: await Order.countDocuments(filter) });
+  }));
   r.get('/orders/:id', requirePermission('order:read'), asyncHandler(async (req, res) => { const o = await Order.findById(req.params.id).lean(); if (!o) throw notFound('Order'); ok(res, o); }));
   r.post('/orders/:id/status', requirePermission('order:write'), validate(z.object({ to: z.enum(['confirmed', 'processing', 'shipped', 'delivered', 'completed', 'cancelled', 'returned']), note: z.string().optional(), shippingFee: z.number().int().min(0).optional() })),
     asyncHandler(async (req, res) => { const o = await orders.changeStatus(req.params.id, req.body.to, { by: req.user.id, note: req.body.note, shippingFee: req.body.shippingFee }); await audit(req, 'order.status', { kind: 'order', id: req.params.id }, null, { to: req.body.to }); ok(res, o); }));
@@ -71,7 +125,14 @@ export function adminSalesRoutes() {
   const promoBase = z.object({ code: z.string().min(3).max(40), type: z.enum(['percent', 'fixed']), value: z.number().int().positive(), maxDiscount: z.number().int().positive().optional(), minOrderValue: z.number().int().min(0).optional(), startsAt: z.coerce.date().optional(), endsAt: z.coerce.date().optional(), usageLimit: z.number().int().positive().optional(), perUserLimit: z.number().int().positive().optional(), status: z.enum(['active', 'paused']).optional(), appliesTo: z.object({ productIds: z.array(oid), categoryIds: z.array(oid) }).partial().optional() });
   r.use('/promotions', crudRouter({ Model: Promotion, name: 'promotion', readPerm: 'promotion:write', writePerm: 'promotion:write', schema: promoBase.refine((p) => p.type !== 'percent' || p.value <= 100, 'percent must be <= 100'), partial: promoBase.partial() }));
   // Quotes / leads
-  r.get('/quotes', requirePermission('quote:read'), asyncHandler(async (req, res) => { const { page, limit, skip } = paging(req.query); const f = req.query.status ? { status: req.query.status } : {}; ok(res, await QuoteRequest.find(f).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(), { page, limit, total: await QuoteRequest.countDocuments(f) }); }));
-  r.post('/quotes/:id/status', requirePermission('quote:write'), validate(z.object({ to: z.enum(['contacted', 'quoted', 'won', 'lost']), note: z.string().optional() })), asyncHandler(async (req, res) => ok(res, await quotes.setQuoteStatus(req.params.id, req.body.to, req.user.id, req.body.note))));
+  r.get('/quotes', requirePermission('quote:read'), asyncHandler(async (req, res) => {
+    const { page, limit, skip } = paging(req.query);
+    const { q, status } = z.object({ q: z.string().trim().max(80).optional(), status: z.string().optional() }).parse(req.query);
+    const filter = status ? { status } : {};
+    if (q) filter.$or = [{ code: q.toUpperCase() }, { 'contact.phone': q }];
+    const rows = await QuoteRequest.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean();
+    ok(res, rows, { page, limit, total: await QuoteRequest.countDocuments(filter) });
+  }));
+  r.post('/quotes/:id/status', writeQuote, quoteId, validate(z.object({ to: z.enum(['contacted', 'lost']), note: z.string().optional() })), asyncHandler(async (req, res) => ok(res, await quotes.setQuoteStatus(req.params.id, req.body.to, req.user.id, req.body.note))));
   return r;
 }
