@@ -118,7 +118,7 @@ export const Order = mongoose.model('Order', new Schema({
   status: { type: String, default: 'pending', index: true }, statusHistory: [{ from: String, to: String, by: oid('User'), note: String, at: Date, _id: false }],
   paymentMethod: { type: String, enum: ['cod', 'bank_transfer', 'online'], required: true },
   paymentStatus: { type: String, enum: ['unpaid', 'paid', 'refunded'], default: 'unpaid' },
-  reservationExpiresAt: Date, note: String,
+  reservationExpiresAt: Date, note: String, quoteCode: { type: String, unique: true, sparse: true },
 }, opts));
 export const Promotion = mongoose.model('Promotion', new Schema({
   code: { type: String, unique: true, uppercase: true, required: true }, type: { type: String, enum: ['percent', 'fixed'], required: true },
@@ -129,9 +129,14 @@ export const Promotion = mongoose.model('Promotion', new Schema({
 export const PromotionUsage = mongoose.model('PromotionUsage', new Schema({ promotion: oid('Promotion', { index: true }), user: oid('User'), email: String, order: oid('Order') }, opts));
 export const QuoteRequest = mongoose.model('QuoteRequest', new Schema({
   code: { type: String, unique: true }, user: oid('User'), contact: { fullName: { type: String, required: true }, phone: { type: String, required: true }, email: String, company: String },
-  items: [{ product: oid('Product'), sku: String, name: String, qty: Number, _id: false }], message: String,
+  items: [{ product: oid('Product'), sku: String, name: String, qty: Number, unitPrice: Number, _id: false }], message: String,
+  revision: { type: Number, default: 0 }, orderCode: String, quotedAt: Date,
   status: { type: String, enum: ['new', 'contacted', 'quoted', 'won', 'lost'], default: 'new', index: true }, assignedTo: oid('User'), notes: [{ by: oid('User'), text: String, at: Date, _id: false }],
   source: { page: String, utm: Schema.Types.Mixed },
+}, opts));
+
+export const CustomerProfile = mongoose.model('CustomerProfile', new Schema({
+  phone: { type: String, required: true, unique: true }, segment: String, note: String, updatedBy: oid('User'),
 }, opts));
 
 // ---- Content & SEO ----

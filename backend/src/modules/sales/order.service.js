@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Cart, Product, Order, Counter, Promotion, PromotionUsage } from '../../models/index.js';
+import { Cart, Product, Order, QuoteRequest, Counter, Promotion, PromotionUsage } from '../../models/index.js';
 import { DomainError, notFound } from '../../shared/errors.js';
 import { priceCart, computeTotals } from '../../domain/cart.js';
 import { evaluatePromotion } from '../../domain/promotion.js';
@@ -63,21 +63,55 @@ export async function checkout({ ownerFilter, cartId, viewer, userId, contact, s
       if (g.modifiedCount !== 1) throw new DomainError('PROMO_USAGE_LIMIT', 'Promotion exhausted');
       discount = ev.discount;
     }
-    const items = priced.lines.map((l) => ({ product: l.productId, qty: l.qty }));
-    await inventory.reserve(items, { kind: 'checkout' }, session);
-    const totals = computeTotals({ subtotal: priced.subtotal, discount, shippingFee: 0 }); // shipping set by staff: Q4
-    const [order] = await Order.create([{
-      code: await nextCode('DH'), user: userId, contact, shippingAddress, paymentMethod, note, promoCode: promo?.code, ...totals,
-      items: priced.lines.map((l) => ({ product: l.productId, sku: l.sku, name: l.name, qty: l.qty, unitPrice: l.unitPrice, lineTotal: l.lineTotal })),
-      statusHistory: [{ from: null, to: S.PENDING, at: new Date() }], reservationExpiresAt: new Date(Date.now() + env.reservationTtlMin * 60000),
-    }], { session });
+    const order = await createReservedOrder(session, priced, {
+      userId, contact, shippingAddress, paymentMethod, note, promoCode: promo?.code, discount,
+    });
     if (promo) await PromotionUsage.create([{ promotion: promo._id, user: userId, email: contact.email, order: order._id }], { session });
     return order;
-  }).then(async (order) => { // after commit; mail failure must never fail the order
-    const n = getNotifier(), d = { code: order.code, total: order.total, contact: order.contact };
-    await Promise.all([n.trySend('order-created', order.contact?.email, d), n.trySend('order-staff', env.staffEmail, d)]);
+  }).then(notifyOrder);
+}
+
+async function createReservedOrder(session, priced, { userId, contact, shippingAddress, paymentMethod, note, promoCode, discount = 0, quoteCode, by }) {
+  const items = priced.lines.map((l) => ({ product: l.productId, qty: l.qty }));
+  await inventory.reserve(items, { kind: 'checkout' }, session);
+  const totals = computeTotals({ subtotal: priced.subtotal, discount, shippingFee: 0 }); // shipping set by staff: Q4
+  const [order] = await Order.create([{
+    code: await nextCode('DH'), user: userId, contact, shippingAddress, paymentMethod, note, quoteCode, promoCode, ...totals,
+    items: priced.lines.map((l) => ({ product: l.productId, sku: l.sku, name: l.name, qty: l.qty, unitPrice: l.unitPrice, lineTotal: l.lineTotal })),
+    statusHistory: [{ from: null, by, to: S.PENDING, at: new Date() }], reservationExpiresAt: new Date(Date.now() + env.reservationTtlMin * 60000),
+  }], { session });
+  return order;
+}
+
+async function notifyOrder(order) {
+  const n = getNotifier(), d = { code: order.code, total: order.total, contact: order.contact };
+  await Promise.all([n.trySend('order-created', order.contact?.email, d), n.trySend('order-staff', env.staffEmail, d)]);
+  return order;
+}
+
+export function convertQuote(id, { revision, shippingAddress, paymentMethod }, by) {
+  return withTx(async session => {
+    const quote = await QuoteRequest.findOneAndUpdate(
+      { _id: id, status: 'quoted', revision, orderCode: { $exists: false } },
+      { $set: { status: 'won' }, $inc: { revision: 1 } }, { session, new: true });
+    if (!quote) throw new DomainError('QUOTE_CHANGED', 'Báo giá đã thay đổi hoặc đã chốt', { status: 409 });
+    const ids = [...new Set(quote.items.map(i => String(i.product)))];
+    const count = await Product.countDocuments({ _id: { $in: ids }, status: 'published' }).session(session);
+    if (!ids.length || count !== ids.length) throw new DomainError('INVALID_ITEMS', 'Sản phẩm không còn bán');
+    const lines = quote.items.map(({ product, sku, name, qty, unitPrice }) => {
+      if (!Number.isSafeInteger(unitPrice) || unitPrice <= 0) throw new DomainError('INVALID_PRICE', 'Cần lưu đơn giá');
+      return { productId: product, sku, name, qty, unitPrice, lineTotal: qty * unitPrice };
+    });
+    const subtotal = lines.reduce((sum, i) => sum + i.lineTotal, 0);
+    if (!Number.isSafeInteger(subtotal)) throw new DomainError('INVALID_TOTAL', 'Tổng tiền quá lớn');
+    const order = await createReservedOrder(session, { lines, subtotal }, {
+      userId: quote.user, contact: quote.contact.toObject(), shippingAddress, paymentMethod, by, quoteCode: quote.code,
+    });
+    quote.orderCode = order.code;
+    quote.notes.push({ by, text: 'Tạo đơn ' + order.code, at: new Date() });
+    await quote.save({ session });
     return order;
-  });
+  }).then(notifyOrder);
 }
 
 export function changeStatus(orderId, to, options) {

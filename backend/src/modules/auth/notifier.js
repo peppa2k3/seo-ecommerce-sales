@@ -2,6 +2,15 @@ import nodemailer from 'nodemailer';
 import { env } from '../../config/env.js';
 
 const TEMPLATES = {
+  'quote-customer': q => ({
+    subject: 'Báo giá ' + q.code,
+    text: [
+      'Kính gửi ' + q.contact.fullName + ',',
+      ...q.items.map(i => i.sku + ' · ' + i.name + ' — ' + i.qty + ' × ' + i.unitPrice.toLocaleString('vi-VN') + ' ₫'),
+      'Tạm tính: ' + q.items.reduce((sum, i) => sum + i.qty * i.unitPrice, 0).toLocaleString('vi-VN') + ' ₫',
+      'Chưa bao gồm phí vận chuyển. Hàng được giữ khi tạo đơn.',
+    ].join('\n'),
+  }),
   'verify-email': (d) => ({ subject: 'Xác minh email', text: `Mã xác minh email của bạn: ${d.token}\n(Hiệu lực 24 giờ)` }),
   'reset-password': (d) => ({ subject: 'Đặt lại mật khẩu', text: `Mã đặt lại mật khẩu: ${d.token}\n(Hiệu lực 60 phút. Bỏ qua email này nếu bạn không yêu cầu.)` }),
   'order-created': (d) => ({ subject: `Đơn hàng ${d.code}`, text: `Đã nhận đơn ${d.code}. Tổng: ${d.total} VND. Chúng tôi sẽ liên hệ xác nhận.` }),
