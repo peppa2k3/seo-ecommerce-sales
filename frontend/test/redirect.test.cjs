@@ -18,5 +18,5 @@ for (const [code, status] of [[301, 308], [308, 308], [302, 307], [307, 307]]) {
 }
 test('unknown URL stays a 404', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({ data: null }));
-  await assert.rejects(server.missing('/unknown'), { digest: 'NEXT_NOT_FOUND' });
+  await assert.rejects(server.missing('/unknown'), { digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
 });
