@@ -10,7 +10,6 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
-      packages: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -35,16 +34,44 @@ jobs:
           docker build -f backend/Dockerfile.staging -t isolated/backend:test .
           docker build -f frontend/Dockerfile.staging -t isolated/web:test .
           bash deploy/test-staging.sh isolated/web:test isolated/backend:test
-      - name: Publish tested images only
+  backend:
+    needs: verify
+    permissions:
+      contents: read
+      packages: write
+    uses: peppa2k3/infra-deploy/.github/workflows/build-image.yml@a8e19bb47a7208950d1e11dfab6aeb8e3b6fd4c7
+    with:
+      image: ghcr.io/peppa2k3/seo-ecommerce-sales/backend
+      dockerfile: backend/Dockerfile.staging
+  web:
+    needs: verify
+    permissions:
+      contents: read
+      packages: write
+    uses: peppa2k3/infra-deploy/.github/workflows/build-image.yml@a8e19bb47a7208950d1e11dfab6aeb8e3b6fd4c7
+    with:
+      image: ghcr.io/peppa2k3/seo-ecommerce-sales/web
+      dockerfile: frontend/Dockerfile.staging
+  release:
+    needs: [web, backend]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Verify immutable release metadata
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WEB: ${{ needs.web.outputs.image_ref }}
+          BACKEND: ${{ needs.backend.outputs.image_ref }}
+          WEB_SHA: ${{ needs.web.outputs.source_sha }}
+          BACKEND_SHA: ${{ needs.backend.outputs.source_sha }}
         run: |
-          set -euo pipefail
-          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          for service in backend web; do
-            ref="ghcr.io/peppa2k3/seo-ecommerce-sales/$service:${{ github.sha }}"
-            docker tag "isolated/$service:test" "$ref"
-            docker push "$ref"
-            docker image inspect "$ref" --format '{{range .RepoDigests}}{{println .}}{{end}}'
-          done
-          docker logout ghcr.io
+          python3 - <<'PY'
+          import os, re, json
+          assert os.environ["WEB_SHA"] == os.environ["BACKEND_SHA"] == os.environ["GITHUB_SHA"]
+          images = {}
+          for component in ("web","backend"):
+              image = os.environ[component.upper()]
+              assert re.fullmatch(r"ghcr\.io/peppa2k3/seo-ecommerce-sales/"+component+r"@sha256:[a-f0-9]{64}",image)
+              images[component] = image
+          images["bootstrap"] = images["backend"]
+          print("Candidate validated:", json.dumps({"release":os.environ["GITHUB_SHA"],"images":images}))
+          PY
