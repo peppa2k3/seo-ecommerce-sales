@@ -5,7 +5,7 @@ import { ProductGrid } from '@/components/ProductCard';
 import { metaFrom, missing, noindexMeta, sget } from '@/lib/server';
 
 type Props = { params: Promise<{ brand: string; model: string }> };
-const url = (p: Props['params']) => `/catalog/machines/${encodeURIComponent(p.brand)}/${encodeURIComponent(p.model)}`;
+const url = (p: Awaited<Props['params']>) => `/catalog/machines/${encodeURIComponent(p.brand)}/${encodeURIComponent(p.model)}`;
 export async function generateMetadata({ params: paramsPromise }: Props): Promise<Metadata> {
   const params = await paramsPromise;
   const r = await sget<any>(url(params), { revalidate: 60 });

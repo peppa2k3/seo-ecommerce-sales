@@ -1,6 +1,5 @@
 import './globals.css';
 import type { Metadata } from 'next';
-import Script from 'next/script';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { FloatingContact } from '@/components/FloatingContact';
@@ -26,7 +25,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     sget<any>('/content/config', { revalidate: 300 }), sget<any[]>('/content/menu/header', { revalidate: 300 }), sget<any[]>('/catalog/categories', { revalidate: 300 }),
     sget<any[]>('/content/pages?group=policy', { revalidate: 300 }), sget<any[]>('/content/menu/footer', { revalidate: 300 }),
   ]);
-  const config = cfg.data?.config ?? null; const ga = process.env.NEXT_PUBLIC_APP_STAGING === 'true' ? undefined : config?.ga4MeasurementId;
+  const config = cfg.data?.config ?? null;
   return (
     <html lang="vi" className="font-sans">
       <body className="font-sans">
@@ -38,7 +37,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Footer config={config} policies={policies.data ?? []} menu={footerMenu.data ?? []} />
           <FloatingContact zaloUrl={config?.zaloUrl} fanpageUrl={config?.fanpageUrl} phone={config?.hotline} />
         </Providers>
-        {ga && (<><Script src={`https://www.googletagmanager.com/gtag/js?id=${ga}`} strategy="afterInteractive" /><Script id="ga4" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}window.gtag=gtag;gtag('js',new Date());gtag('config','${ga}');`}</Script></>)}
       </body>
     </html>
   );
