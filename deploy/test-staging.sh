@@ -51,6 +51,9 @@ const base="http://localhost:3000", check=(x,m)=>{if(!x)throw Error(m)};
  r=await fetch(base+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:process.env.OWNER_EMAIL,password:process.env.OWNER_PASSWORD})});check(r.ok,"owner login failed");const token=(await r.json()).data.accessToken;check(!!token,"missing auth");
  r=await fetch(base+"/api/v1/admin/roles",{headers:{authorization:"Bearer "+token}});check(r.ok,"admin access failed");
  r=await fetch(base+"/api/v1/admin/roles");check(r.status===401||r.status===403,"anonymous admin allowed");
+ const form=new FormData();form.append("alt","isolated test pixel");form.append("file",new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC","base64")],{type:"image/png"}),"test.png");
+ r=await fetch(base+"/api/v1/admin/media",{method:"POST",headers:{authorization:"Bearer "+token},body:form});check(r.ok,"staging upload failed");const media=(await r.json()).data;check(media.url.startsWith("/media/"),"invalid media URL");
+ r=await fetch(base+media.url);check(r.ok&&r.headers.get("content-type")?.includes("image/webp"),"staging volume read failed");
 })().catch(e=>{console.error(e.message);process.exit(1)})'
 docker stop backend >/dev/null
 docker exec web node -e 'fetch("http://localhost:3000/health").then(r=>process.exit(r.status===503?0:1)).catch(()=>process.exit(1))'
