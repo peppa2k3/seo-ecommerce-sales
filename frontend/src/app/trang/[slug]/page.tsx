@@ -3,12 +3,14 @@ import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
 import { metaFrom, missing, noindexMeta, sget } from '@/lib/server';
 
-type Props = { params: { slug: string } };
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+type Props = { params: Promise<{ slug: string }> };
+export async function generateMetadata({ params: paramsPromise }: Props): Promise<Metadata> {
+  const params = await paramsPromise;
   const r = await sget<any>(`/content/pages/${encodeURIComponent(params.slug)}`, { revalidate: 300 });
   return r.data ? metaFrom(r.data.seo) : noindexMeta('Không tìm thấy trang');
 }
-export default async function StaticPage({ params }: Props) {
+export default async function StaticPage({ params: paramsPromise }: Props) {
+  const params = await paramsPromise;
   const slug = decodeURIComponent(params.slug);
   const r = await sget<any>(`/content/pages/${encodeURIComponent(slug)}`, { revalidate: 300 });
   if (!r.data) return missing(`/trang/${slug}`);

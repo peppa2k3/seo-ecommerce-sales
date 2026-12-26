@@ -9,15 +9,17 @@ import { ReviewForm } from '@/components/ReviewForm';
 import { metaFrom, missing, noindexMeta, sget } from '@/lib/server';
 import { dateVi } from '@/lib/format';
 
-type Props = { params: { slug: string } };
+type Props = { params: Promise<{ slug: string }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params: paramsPromise }: Props): Promise<Metadata> {
+  const params = await paramsPromise;
   const r = await sget<any>(`/catalog/products/${encodeURIComponent(params.slug)}`, { revalidate: 60 });
   if (!r.data) return noindexMeta('Không tìm thấy sản phẩm');
   return metaFrom(r.data.seo, { image: r.data.product.images?.[0]?.url });
 }
 
-export default async function ProductPage({ params }: Props) {
+export default async function ProductPage({ params: paramsPromise }: Props) {
+  const params = await paramsPromise;
   const slug = decodeURIComponent(params.slug);
   const [r, rv, cfg] = await Promise.all([sget<any>(`/catalog/products/${encodeURIComponent(slug)}`, { revalidate: 60 }), sget<any>(`/catalog/products/${encodeURIComponent(slug)}/reviews`, { revalidate: 120 }), sget<any>('/content/config', { revalidate: 300 })]);
   if (!r.data) return missing(`/san-pham/${slug}`);

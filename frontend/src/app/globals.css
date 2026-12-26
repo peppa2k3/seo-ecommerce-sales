@@ -31,3 +31,5 @@
   main:has(.sale-sheet) > div { display: block; max-width: none; padding: 0; }
   .sale-sheet tr { break-inside: avoid; }
 }
+
+:root { --font-sans: Arial, Helvetica, sans-serif; }

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { env } from '../../config/env.js';
 import { z } from 'zod';
 import * as svc from './seo.service.js';
 import { Redirect, AuditLog, User, Role } from '../../models/index.js';
@@ -16,7 +17,7 @@ export function publicSeoRoutes() {
   const r = Router();
   r.get('/sitemap.xml', asyncHandler(async (_q, res) => res.type('application/xml').send(await svc.sitemapIndexXml())));
   r.get('/sitemaps/:name-:n.xml', asyncHandler(async (req, res) => res.type('application/xml').send(await svc.sitemapXml(req.params.name, Number(req.params.n)))));
-  r.get('/robots.txt', (_q, res) => res.type('text/plain').send(svc.robotsTxt()));
+  r.get('/robots.txt', (_q, res) => res.type('text/plain').send(env.isStaging ? 'User-agent: *\nDisallow: /\n' : svc.robotsTxt()));
   r.get('/feeds/merchant.xml', asyncHandler(async (_q, res) => res.type('application/xml').send((await svc.merchantFeedXml()).xml)));
   r.get('/seo/redirect', validate(z.object({ path: z.string().startsWith('/') }), 'query'), asyncHandler(async (req, res) => ok(res, await svc.lookupRedirect(req.query.path)))); // web tier calls this on 404
   return r;

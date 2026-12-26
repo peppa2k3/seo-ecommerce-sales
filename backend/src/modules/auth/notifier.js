@@ -21,6 +21,10 @@ const TEMPLATES = {
 
 /** SMTP when configured. Production refuses to start without it: we never pretend an email was sent. */
 export function createNotifier() {
+  if (env.isStaging) return {
+    async send() { throw new Error('Email disabled in staging'); },
+    async trySend() { /* No outgoing staging messages. */ },
+  };
   if (!env.smtp && env.isProd) throw new Error('SMTP_HOST is required in production (email verification/reset/order mails)');
   const transport = env.smtp ? nodemailer.createTransport({ host: env.smtp.host, port: env.smtp.port, secure: env.smtp.secure, auth: env.smtp.user ? { user: env.smtp.user, pass: env.smtp.pass } : undefined }) : null;
   return {

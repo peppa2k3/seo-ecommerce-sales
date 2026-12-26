@@ -7,12 +7,13 @@ import { ProductFilters } from '@/components/ProductFilters';
 import { ProductGrid } from '@/components/ProductCard';
 import { metaFrom, missing, noindexMeta, qs, sget } from '@/lib/server';
 
-type Props = { params: { path: string[] }; searchParams: Record<string, string | undefined> };
+type Props = { params: Promise<{ path: string[] }>; searchParams: Promise<Record<string, string | undefined>> };
 const LIMIT = 24;
 const full = (p: string[]) => p.map(decodeURIComponent).join('/').toLowerCase();
-const isFiltered = (s: Props['searchParams']) => !!(s.brand || s.type || (s.sort && s.sort !== 'new'));
+const isFiltered = (s: Awaited<Props['searchParams']>) => !!(s.brand || s.type || (s.sort && s.sort !== 'new'));
 
-export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+export async function generateMetadata({ params: paramsPromise, searchParams: searchParamsPromise }: Props): Promise<Metadata> {
+  const params = await paramsPromise; const searchParams = await searchParamsPromise;
   const r = await sget<any>(`/catalog/category${qs({ path: full(params.path) })}`);
   if (!r.data) return noindexMeta('Không tìm thấy danh mục');
   const page = Number(searchParams.page) || 1, base = r.data.seo.canonical;
@@ -20,7 +21,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   return metaFrom(r.data.seo, { noindex: isFiltered(searchParams), canonical: isFiltered(searchParams) || page === 1 ? base : `${base}?page=${page}` });
 }
 
-export default async function CategoryPage({ params, searchParams }: Props) {
+export default async function CategoryPage({ params: paramsPromise, searchParams: searchParamsPromise }: Props) {
+  const params = await paramsPromise; const searchParams = await searchParamsPromise;
   const path = full(params.path);
   const r = await sget<any>(`/catalog/category${qs({ path })}`);
   if (!r.data) return missing(`/danh-muc/${path}`);

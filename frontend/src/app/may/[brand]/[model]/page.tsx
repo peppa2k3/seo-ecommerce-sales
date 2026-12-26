@@ -4,13 +4,15 @@ import { JsonLd } from '@/components/JsonLd';
 import { ProductGrid } from '@/components/ProductCard';
 import { metaFrom, missing, noindexMeta, sget } from '@/lib/server';
 
-type Props = { params: { brand: string; model: string } };
+type Props = { params: Promise<{ brand: string; model: string }> };
 const url = (p: Props['params']) => `/catalog/machines/${encodeURIComponent(p.brand)}/${encodeURIComponent(p.model)}`;
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params: paramsPromise }: Props): Promise<Metadata> {
+  const params = await paramsPromise;
   const r = await sget<any>(url(params), { revalidate: 60 });
   return r.data ? metaFrom(r.data.seo) : noindexMeta('Không tìm thấy model máy');
 }
-export default async function MachinePage({ params }: Props) {
+export default async function MachinePage({ params: paramsPromise }: Props) {
+  const params = await paramsPromise;
   const r = await sget<any>(url(params), { revalidate: 60 });
   if (!r.data) return missing(`/may/${decodeURIComponent(params.brand)}/${decodeURIComponent(params.model)}`);
   const { brand, model, groups, breadcrumbs, seo } = r.data;

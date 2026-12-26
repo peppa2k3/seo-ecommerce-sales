@@ -1,0 +1,50 @@
+name: Tested staging images
+on:
+  push:
+    branches: [feat/infra-v2-ecommerce-staging]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm test -w backend && npm run typecheck -w frontend && npm test -w frontend
+      - name: Existing transactional integration regressions
+        env:
+          MONGODB_URI_TEST: mongodb://localhost:27017/shop_test?replicaSet=rs0
+        run: |
+          docker run -d --name integration-mongo -p 127.0.0.1:27017:27017 mongo@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 45); do docker exec integration-mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})' && break; sleep 2; done
+          for i in $(seq 1 45); do docker exec integration-mongo mongosh --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)' && break; sleep 2; done
+          npm run test:integration -w backend
+          docker stop integration-mongo
+      - name: Build and test local images
+        run: |
+          docker build -f backend/Dockerfile.staging -t isolated/backend:test .
+          docker build -f frontend/Dockerfile.staging -t isolated/web:test .
+          bash deploy/test-staging.sh isolated/web:test isolated/backend:test
+      - name: Publish tested images only
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for service in backend web; do
+            ref="ghcr.io/peppa2k3/seo-ecommerce-sales/$service:${{ github.sha }}"
+            docker tag "isolated/$service:test" "$ref"
+            docker push "$ref"
+            docker image inspect "$ref" --format '{{range .RepoDigests}}{{println .}}{{end}}'
+          done
+          docker logout ghcr.io

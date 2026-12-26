@@ -5,13 +5,15 @@ import { Pagination } from '@/components/Pagination';
 import { dateVi } from '@/lib/format';
 import { qs, sget } from '@/lib/server';
 
-type Props = { searchParams: Record<string, string | undefined> };
+type Props = { searchParams: Promise<Record<string, string | undefined>> };
 const LIMIT = 12;
-export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+export async function generateMetadata({ searchParams: searchParamsPromise }: Props): Promise<Metadata> {
+  const searchParams = await searchParamsPromise;
   const page = Number(searchParams.page) || 1;
   return { title: 'Tin tức & hướng dẫn', description: 'Hướng dẫn sử dụng, bảo trì, khắc phục sự cố máy in và máy photocopy.', alternates: { canonical: page > 1 ? `/tin-tuc?page=${page}` : '/tin-tuc' }, robots: searchParams.topic ? { index: false, follow: true } : undefined };
 }
-export default async function News({ searchParams }: Props) {
+export default async function News({ searchParams: searchParamsPromise }: Props) {
+  const searchParams = await searchParamsPromise;
   const page = Math.max(1, Number(searchParams.page) || 1);
   const r = await sget<any[]>(`/content/articles${qs({ page, limit: LIMIT, topic: searchParams.topic })}`, { revalidate: 120 });
   return (

@@ -5,15 +5,17 @@ import { Pagination } from '@/components/Pagination';
 import { ProductGrid } from '@/components/ProductCard';
 import { metaFrom, missing, noindexMeta, qs, sget } from '@/lib/server';
 
-type Props = { params: { slug: string }; searchParams: Record<string, string | undefined> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> };
 const LIMIT = 24;
-export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+export async function generateMetadata({ params: paramsPromise, searchParams: searchParamsPromise }: Props): Promise<Metadata> {
+  const params = await paramsPromise; const searchParams = await searchParamsPromise;
   const r = await sget<any>(`/catalog/brands/${encodeURIComponent(params.slug)}`);
   if (!r.data) return noindexMeta('Không tìm thấy thương hiệu');
   const page = Number(searchParams.page) || 1;
   return metaFrom(r.data.seo, { canonical: page > 1 ? `${r.data.seo.canonical}?page=${page}` : r.data.seo.canonical });
 }
-export default async function BrandPage({ params, searchParams }: Props) {
+export default async function BrandPage({ params: paramsPromise, searchParams: searchParamsPromise }: Props) {
+  const params = await paramsPromise; const searchParams = await searchParamsPromise;
   const slug = decodeURIComponent(params.slug);
   const r = await sget<any>(`/catalog/brands/${encodeURIComponent(slug)}`);
   if (!r.data) return missing(`/thuong-hieu/${slug}`);

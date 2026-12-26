@@ -3,3 +3,10 @@ node_modules
 .env
 uploads
 .git
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+!**/.env.example
+**/uploads
+**/tsconfig.tsbuildinfo

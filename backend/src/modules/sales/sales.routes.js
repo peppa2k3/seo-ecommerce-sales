@@ -50,7 +50,7 @@ export function publicSalesRoutes() {
   r.put('/wishlist/:productId', requireAuth, validate(z.object({ on: z.boolean() })), asyncHandler(async (req, res) => { await store.setWishlist(req.user.id, req.params.productId, req.body.on); ok(res, { on: req.body.on }); }));
   r.post('/reviews', requireAuth, rateLimit({ windowMs: 60 * 60 * 1000, limit: 20 }), validate(z.object({ product: oid, rating: z.number().int().min(1).max(5), title: z.string().max(120).optional(), body: z.string().max(2000).optional() })), asyncHandler(async (req, res) => { await store.submitReview(req.user.id, req.body); created(res, { status: 'pending' }); }));
   // Quotation list ("In báo giá") = lead capture
-  r.post('/quotes', optionalAuth, leadLimiter, validate(z.object({ contact: contact.extend({ company: z.string().optional() }), items: z.array(z.object({ product: oid, qty: z.number().int().min(1).max(9999) })).min(1).max(50), message: z.string().max(1000).optional(), source: z.object({ page: z.string().optional(), utm: z.record(z.string()).optional() }).optional() })),
+  r.post('/quotes', optionalAuth, leadLimiter, validate(z.object({ contact: contact.extend({ company: z.string().optional() }), items: z.array(z.object({ product: oid, qty: z.number().int().min(1).max(9999) })).min(1).max(50), message: z.string().max(1000).optional(), source: z.object({ page: z.string().optional(), utm: z.record(z.string(), z.string()).optional() }).optional() })),
     asyncHandler(async (req, res) => { const q = await quotes.createQuote({ ...req.body, userId: req.user?.id }); created(res, { code: q.code }); }));
   return r;
 }

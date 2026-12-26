@@ -7,7 +7,11 @@ if (process.env.NODE_ENV !== 'test' && existsSync(envFile)) process.loadEnvFile(
 
 const req = (k) => { const v = process.env[k]; if (!v) throw new Error(`Missing env ${k}`); return v; };
 const secret = (k) => { const v = req(k); if (v.length < 32) throw new Error(`${k} must be >= 32 chars`); return v; };
+const isStaging = process.env.APP_STAGING_MODE === 'true';
+if (process.env.APP_STAGING_MODE && !['true','false'].includes(process.env.APP_STAGING_MODE)) throw new Error('Invalid APP_STAGING_MODE');
+if (isStaging && (process.env.NODE_ENV !== 'production' || process.env.SITE_URL !== 'https://ecommerce.techreview.io.vn' || process.env.SMTP_HOST || process.env.ANTHROPIC_API_KEY)) throw new Error('Invalid isolated staging environment');
 export const env = Object.freeze({
+  isStaging,
   nodeEnv: process.env.NODE_ENV ?? 'development',
   isProd: process.env.NODE_ENV === 'production',
   port: Number(process.env.PORT ?? 4000),

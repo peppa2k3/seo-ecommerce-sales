@@ -5,7 +5,8 @@ import { noindexMeta, qs, sget } from '@/lib/server';
 
 export const metadata = noindexMeta('Tìm kiếm'); // internal search results are never indexed (BR-S4)
 const LIMIT = 24;
-export default async function Search({ searchParams }: { searchParams: Record<string, string | undefined> }) {
+export default async function Search({ searchParams: promise }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const searchParams = await promise;
   const q = (searchParams.q ?? '').trim(); const page = Math.max(1, Number(searchParams.page) || 1);
   const machine = searchParams.scope === 'machine';
   const [prods, models] = await Promise.all([

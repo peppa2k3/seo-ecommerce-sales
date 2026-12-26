@@ -6,12 +6,14 @@ import { ProductGrid } from '@/components/ProductCard';
 import { dateVi } from '@/lib/format';
 import { metaFrom, missing, noindexMeta, sget } from '@/lib/server';
 
-type Props = { params: { slug: string } };
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+type Props = { params: Promise<{ slug: string }> };
+export async function generateMetadata({ params: paramsPromise }: Props): Promise<Metadata> {
+  const params = await paramsPromise;
   const r = await sget<any>(`/content/articles/${encodeURIComponent(params.slug)}`, { revalidate: 120 });
   return r.data ? metaFrom(r.data.seo, { image: r.data.article.images?.[0]?.url }) : noindexMeta('Không tìm thấy bài viết');
 }
-export default async function Article({ params }: Props) {
+export default async function Article({ params: paramsPromise }: Props) {
+  const params = await paramsPromise;
   const slug = decodeURIComponent(params.slug);
   const r = await sget<any>(`/content/articles/${encodeURIComponent(slug)}`, { revalidate: 120 });
   if (!r.data) return missing(`/tin-tuc/${slug}`);
