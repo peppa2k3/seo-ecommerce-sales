@@ -7,7 +7,7 @@ export MONGO_INITDB_ROOT_PASSWORD="$(openssl rand -hex 24)" APP_DB_PASSWORD="$(o
 export OWNER_EMAIL=owner@example.test OWNER_PASSWORD="$(openssl rand -hex 24)"
 export JWT_ACCESS_SECRET="$(openssl rand -hex 32)" JWT_REFRESH_SECRET="$(openssl rand -hex 32)"
 export MONGODB_URI="mongodb://shop_app:$APP_DB_PASSWORD@mongo:27017/shop?authSource=shop&replicaSet=rs0"
-export NODE_ENV=production APP_STAGING_MODE=true SITE_URL=https://ecommerce.techreview.io.vn CORS_ORIGINS=https://ecommerce.techreview.io.vn PORT=4000 UPLOAD_DIR=/data/uploads MEDIA_BASE_URL=/media
+export NODE_ENV=production APP_STAGING_MODE=true SITE_URL=https://seo.techreview.io.vn CORS_ORIGINS=https://seo.techreview.io.vn PORT=4000 UPLOAD_DIR=/data/uploads MEDIA_BASE_URL=/media
 docker network create --internal staging-data >/dev/null
 docker network create staging-edge >/dev/null
 docker volume create staging-mongo >/dev/null

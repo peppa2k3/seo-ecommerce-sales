@@ -1,7 +1,7 @@
 name: Tested staging images
 on:
   push:
-    branches: [feat/infra-v2-ecommerce-staging]
+    branches: [deploy/seo-demo]
 permissions:
   contents: read
 jobs:
