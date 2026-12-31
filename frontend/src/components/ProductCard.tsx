@@ -6,13 +6,13 @@ import { STOCK_LABEL } from '@/lib/format';
 
 export function ProductCard({ p }: { p: any }) {
   return (
-    <article className="card flex flex-col overflow-hidden">
+    <article className="card product-card flex flex-col overflow-hidden">
       <Link href={`/san-pham/${p.slug}`} className="block bg-white p-3">
         <Img src={p.images?.[0]?.url} alt={p.images?.[0]?.alt ?? p.name} className="mx-auto aspect-square w-full object-contain" />
       </Link>
-      <div className="flex flex-1 flex-col gap-1 border-t border-slate-100 p-3">
+      <div className="flex flex-1 flex-col gap-1 border-t border-slate-200 p-3">
         <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-5"><Link href={`/san-pham/${p.slug}`} className="hover:text-brand-dark">{p.name}</Link></h3>
-        <p className="text-xs text-slate-500">Mã: {p.sku}{p.stock && p.stock !== 'contact' ? ` · ${STOCK_LABEL[p.stock]}` : ''}</p>
+        <p className="text-xs text-slate-600">Mã: {p.sku}{p.stock && p.stock !== 'contact' ? ` · ${STOCK_LABEL[p.stock]}` : ''}</p>
         <div className="mt-auto pt-2"><PriceLabel price={p.price} /></div>
         <AddButtons p={p} compact />
       </div>

@@ -31,7 +31,7 @@ const productBody = z.object({
 /** Public storefront API. If a slug has moved, respond with the redirect so the web tier can 301. */
 export function publicCatalogRoutes() {
   const r = Router();
-  r.get('/products', optionalAuth, asyncHandler(async (req, res) => { const p = paging(req.query); const out = await svc.listProducts({ ...req.query, ...p }, req.user); ok(res, out.items, { ...p, total: out.total, robots: out.hasFilters ? 'noindex,follow' : 'index,follow' }); }));
+  r.get('/products', validate(z.object({ category: z.string().max(200).optional(), brand: z.string().max(128).optional(), type: oid.optional(), q: z.string().trim().max(60).optional(), sort: z.enum(['new', 'price-asc', 'price-desc', 'name']).optional(), page: z.string().regex(/^\d{1,6}$/).optional(), limit: z.string().regex(/^\d{1,3}$/).optional() }), 'query'), optionalAuth, asyncHandler(async (req, res) => { const p = paging(req.query); const out = await svc.listProducts({ ...req.query, ...p }, req.user); ok(res, out.items, { ...p, total: out.total, robots: out.hasFilters ? 'noindex,follow' : 'index,follow' }); }));
   r.get('/products/:slug', optionalAuth, asyncHandler(async (req, res) => {
     const page = await svc.productPage(req.params.slug, req.user);
     if (page) return ok(res, page);
@@ -40,7 +40,7 @@ export function publicCatalogRoutes() {
     throw notFound('Product');
   }));
   r.get('/home', optionalAuth, asyncHandler(async (req, res) => ok(res, await store.homeData(req.user))));
-  r.get('/suggest', validate(z.object({ q: z.string().min(2).max(60) }), 'query'), asyncHandler(async (req, res) => ok(res, { products: await store.suggest(req.query.q), ...(await machines.search(req.query.q)) })));
+  r.get('/suggest', validate(z.object({ q: z.string().min(2).max(60) }), 'query'), asyncHandler(async (req, res) => { const [matches, products] = await Promise.all([machines.search(req.query.q, { includeProducts: false }), store.suggest(req.query.q)]); ok(res, { models: matches.models, products }); }));
   r.get('/category', validate(z.object({ path: z.string().min(1).max(200) }), 'query'), asyncHandler(async (req, res) => { const c = await store.categoryPage(req.query.path.toLowerCase()); if (!c) throw notFound('Category'); ok(res, c); }));
   r.get('/brands/:slug', asyncHandler(async (req, res) => { const b = await store.brandPage(req.params.slug); if (!b) throw notFound('Brand'); ok(res, b); }));
   r.get('/products/:slug/reviews', asyncHandler(async (req, res) => { const p = await Product.findOne({ slug: req.params.slug, status: 'published' }).select('_id'); if (!p) throw notFound('Product'); ok(res, await store.reviewsOf(p._id)); }));

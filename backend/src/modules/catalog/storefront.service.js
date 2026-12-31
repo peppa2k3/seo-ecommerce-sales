@@ -6,6 +6,7 @@ import { resolvePrice } from '../../domain/pricing.js';
 import { stockStatus } from '../../domain/inventory.js';
 import { paths } from '../seo/seo.service.js';
 import { env } from '../../config/env.js';
+import { rankedProducts } from './product-search.js';
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const CARD = 'name slug sku partNumbers kind images pricing trackStock shortDescription flags brand primaryCategory';
@@ -48,9 +49,7 @@ export async function homeData(viewer) {
   return { categories: tops, banners, newProducts: await cards(fresh, viewer), featuredProducts: await cards(featured, viewer), sections: sections.filter((s) => s.products.length) };
 }
 export async function suggest(q) {
-  const re = new RegExp(esc(q), 'i');
-  const prods = await Product.find({ status: 'published', $or: [{ name: re }, { sku: re }, { partNumbers: re }] }).limit(6).select('name slug sku images').lean();
-  return prods;
+  return (await rankedProducts({ filter: { status: 'published' }, query: q, fields: 'name slug sku images', sort: { name: 1 }, limit: 6, match: 'suggest' })).items;
 }
 
 /* ---- reviews ---- */

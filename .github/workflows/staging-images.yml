@@ -29,6 +29,14 @@ jobs:
           for i in $(seq 1 45); do docker exec integration-mongo mongosh --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)' && break; sleep 2; done
           npm run test:integration -w backend
           docker stop integration-mongo
+      - name: Browser UI and quote print regressions
+        env:
+          API_INTERNAL_URL: http://127.0.0.1:4400
+          NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3400
+        run: |
+          npx playwright install --with-deps chromium
+          npm run build -w frontend
+          npm run test:browser -w frontend
       - name: Build and test local images
         run: |
           docker build -f backend/Dockerfile.staging -t isolated/backend:test .

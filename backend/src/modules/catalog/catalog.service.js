@@ -9,6 +9,7 @@ import { productJsonLd, breadcrumbJsonLd, faqJsonLd, robotsFor, buildCanonical }
 import { registerRedirect, assertPublishable, paths } from '../seo/seo.service.js';
 import { env } from '../../config/env.js';
 import { reviewAggregate } from './storefront.service.js';
+import { rankedProducts, escapeRegex } from './product-search.js';
 
 /** Change slug safely: keep history + 301 from old URL. `pathOf(doc, slug)` builds the public path. */
 export async function applySlugChange(doc, newSlug, pathOf) {
@@ -74,12 +75,14 @@ export async function renameCategorySlug(id, newSlug) {
 const PUBLIC_PRODUCT_FIELDS = 'name slug sku partNumbers kind images pricing trackStock shortDescription flags brand primaryCategory productType';
 export async function listProducts({ category, brand, type, q, sort = 'new', page, limit, skip }, viewer) {
   const f = { status: 'published' };
-  if (category) { const c = await Category.findOne({ fullPath: category, status: 'published' }); if (!c) return { items: [], total: 0 }; const ids = (await Category.find({ fullPath: new RegExp(`^${c.fullPath}(/|$)`) }).select('_id')).map((x) => x._id); f.categories = { $in: ids }; }
+  if (category) { const c = await Category.findOne({ fullPath: category, status: 'published' }); if (!c) return { items: [], total: 0 }; const ids = (await Category.find({ fullPath: new RegExp(`^${escapeRegex(c.fullPath)}(/|$)`) }).select('_id')).map((x) => x._id); f.categories = { $in: ids }; }
   if (brand) { const b = await Brand.findOne({ slug: brand, status: 'published' }); if (!b) return { items: [], total: 0 }; f.brand = b._id; }
   if (type) f.productType = type;
-  if (q) { const exact = { partNumbers: new RegExp(`^${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }; f.$or = [exact, { sku: exact.partNumbers }, { $text: { $search: q } }]; }
   const sorts = { new: { publishedAt: -1 }, 'price-asc': { 'pricing.publicPrice': 1 }, 'price-desc': { 'pricing.publicPrice': -1 }, name: { name: 1 } };
-  const [items, total] = await Promise.all([Product.find(f).select(PUBLIC_PRODUCT_FIELDS).sort(sorts[sort] ?? sorts.new).skip(skip).limit(limit).lean(), Product.countDocuments(f)]);
+  const sortOrder = sorts[sort] ?? sorts.new;
+  const { items, total } = q
+    ? await rankedProducts({ filter: f, query: q, fields: PUBLIC_PRODUCT_FIELDS, sort: sortOrder, skip, limit })
+    : await Promise.all([Product.find(f).select(PUBLIC_PRODUCT_FIELDS).sort({ ...sortOrder, _id: 1 }).skip(skip).limit(limit).lean(), Product.countDocuments(f)]).then(([items, total]) => ({ items, total }));
   const inv = new Map((await Inventory.find({ product: { $in: items.map((i) => i._id) } }).lean()).map((i) => [String(i.product), i]));
   return { items: items.map((p) => shape(p, viewer, inv.get(String(p._id)))), total, hasFilters: Boolean(brand || type || q || sort !== 'new') };
 }

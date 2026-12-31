@@ -31,6 +31,8 @@ export default function SalesDetail({ id, quote }: { id: string; quote: boolean 
   const list = quote ? '/admin/quotes' : '/admin/orders';
   const url = list + '/' + id;
   const [row, setRow] = useState<Sale>();
+  const [issuer, setIssuer] = useState<{siteName?: string; organization?: {legalName?: string}; address?: string; hotline?: string; email?: string}>({});
+  useEffect(() => { let active = true; api('/content/config').then(r => { if (active && r.ok && r.data?.config) setIssuer(r.data.config); }); return () => { active = false; }; }, []);
   const [prices, setPrices] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -65,34 +67,57 @@ export default function SalesDetail({ id, quote }: { id: string; quote: boolean 
   const valid = prices.every(p => Number.isInteger(+p) && +p > 0 && +p <= 1e10);
   const saved = ['quoted', 'won'].includes(row.status) && !!row.quotedAt && valid && prices.every((p, i) => +p === row.items[i].unitPrice);
   const subtotal = row.items.reduce((sum, item, i) => sum + item.qty * +prices[i], 0);
+  const printable = !quote || saved;
   return <article className="sale-sheet space-y-4">
-    <div className="flex items-center justify-between print:hidden">
-      <Link href={list}>← {quote ? 'Danh sách báo giá' : 'Danh sách đơn hàng'}</Link>
+    <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+      <Link href={list} className="btn-outline">← {quote ? 'Danh sách báo giá' : 'Danh sách đơn hàng'}</Link>
       {(!quote || saved) && <button className="btn-outline" onClick={() => window.print()}>In / Lưu PDF</button>}
     </div>
-    <section className="card space-y-3 p-5">
-      <h1 className="text-xl font-bold">{quote ? 'Báo giá' : 'Đơn hàng'} {row.code}</h1>
-      <p>{dateVi(row.quotedAt || row.createdAt)} · {labels[row.status]} {row.orderCode || row.quoteCode}</p>
-      <p><strong>{row.contact.fullName}</strong> {row.contact.company} · {row.contact.phone} {row.contact.email}</p>
-      {address && <p>Giao đến {[address.line1, address.ward, address.district, address.province].filter(Boolean).join(', ')}</p>}
-      {(row.message || row.note) && <p className="print:hidden">Khách ghi chú — {row.message || row.note}</p>}
+    <section className="card sale-document space-y-4">
+      <div className="border-b-2 border-brand pb-3">
+        {(issuer.organization?.legalName || issuer.siteName) && <div className="mb-3 text-sm">
+          <p className="text-lg font-bold">{issuer.organization?.legalName || issuer.siteName}</p>
+          {issuer.address && <p>{issuer.address}</p>}
+          <p>{[issuer.hotline, issuer.email].filter(Boolean).join(" · ")}</p>
+        </div>}
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-600">{quote ? 'Báo giá sản phẩm' : 'Chi tiết đơn hàng'}</p>
+        <h1 className="mt-1 text-2xl font-extrabold">{row.code}</h1>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm"><span>Ngày: {dateVi(row.quotedAt || row.createdAt)}</span><span className="rounded border border-brand bg-brand-soft px-2 py-1 font-semibold text-brand-dark">{labels[row.status]}</span>{(row.orderCode || row.quoteCode) && <span>Tham chiếu: {row.orderCode || row.quoteCode}</span>}</div>
+      </div>
+      {!printable && <p role="status" className="rounded border border-amber-600 bg-amber-50 p-2 text-sm font-semibold text-amber-900">BẢN NHÁP — Chưa lưu báo giá; không dùng để gửi khách hàng.</p>}
+      <div className="sale-customer space-y-1 rounded-md border border-slate-400 p-3">
+        <h2 className="font-bold text-brand-dark">Thông tin khách hàng</h2>
+        <p className="break-words"><strong>{row.contact.fullName}</strong>{row.contact.company && ` · ${row.contact.company}`}</p>
+        <p className="break-words">{row.contact.phone}{row.contact.email && ` · ${row.contact.email}`}</p>
+        {address && <p>Giao đến: {[address.line1, address.ward, address.district, address.province].filter(Boolean).join(', ')}</p>}
+      </div>
+      {(row.message || row.note) && <p className="print:hidden rounded border border-slate-300 p-2 text-sm">Khách ghi chú — {row.message || row.note}</p>}
       <div className="overflow-x-auto print:overflow-visible">
-        <table className="w-full text-right text-sm">
-          <thead><tr><th className="text-left">Sản phẩm</th><th>SL</th><th>Đơn giá (₫)</th><th>Thành tiền</th></tr></thead>
+        <table className="sale-table text-right text-sm">
+          <thead><tr><th scope="col" className="text-left">Sản phẩm / mã</th><th scope="col">SL</th><th scope="col">Đơn giá</th><th scope="col">Thành tiền</th></tr></thead>
           <tbody>{row.items.map((item, i) => <tr key={i} className="border-t">
             <td className="py-3 text-left">{item.name}<br/><small>{item.sku}</small></td>
             <td>{item.qty}</td>
             <td>{editable && <input aria-label={'Đơn giá ' + item.sku} type="number" min="1" max="10000000000"
               className="input !w-36 text-right print:hidden" value={prices[i]} disabled={busy}
               onChange={e => { setMessage(''); setPrices(prices.map((v, n) => n === i ? e.target.value : v)); }} />}
-              <span className={editable ? 'hidden print:inline' : ''}>{item.unitPrice ? vnd(item.unitPrice) : '—'}</span></td>
-            <td>{+prices[i] > 0 ? vnd(item.qty * +prices[i]) : '—'}</td>
+              <span className={editable ? 'hidden print:inline' : ''}>{printable && item.unitPrice ? vnd(item.unitPrice) : (editable ? '—' : item.unitPrice ? vnd(item.unitPrice) : '—')}</span></td>
+            <td><span className="print:hidden">{+prices[i] > 0 ? vnd(item.qty * +prices[i]) : '—'}</span><span className="hidden print:inline">{printable && item.unitPrice ? vnd(item.qty * item.unitPrice) : '—'}</span></td>
           </tr>)}</tbody>
         </table>
       </div>
-      {quote ? <p className="text-right">Tạm tính <strong>{valid ? vnd(subtotal) : 'Chưa đủ giá'}</strong> · Chưa gồm phí vận chuyển</p>
-        : <div className="space-y-1 text-right"><p>Tiền hàng {vnd(row.subtotal)} · Giảm {vnd(row.discount)} · Phí giao {vnd(row.shippingFee)}</p>
-          <strong>Tổng {vnd(row.total)}</strong><p>{labels[row.paymentMethod]} · {labels[row.paymentStatus]}</p></div>}
+      <div className="sale-totals">
+        {quote ? <>
+          <p className="sale-total"><span>Tạm tính</span><span className="print:hidden">{valid ? vnd(subtotal) : 'Chưa đủ giá'}</span><span className="hidden print:inline">{saved ? vnd(subtotal) : 'Chưa xác nhận'}</span></p>
+          <div className="mt-2 text-sm text-slate-600">Chưa gồm phí vận chuyển.</div>
+        </> : <>
+          <p><span>Tiền hàng</span><strong>{vnd(row.subtotal)}</strong></p>
+          <p><span>Giảm giá</span><strong>{vnd(row.discount)}</strong></p>
+          <p><span>Phí giao hàng</span><strong>{vnd(row.shippingFee)}</strong></p>
+          <p className="sale-total"><span>Tổng cộng</span><strong>{vnd(row.total)}</strong></p>
+          <div className="mt-2 text-sm">{labels[row.paymentMethod]} · {labels[row.paymentStatus]}</div>
+        </>}
+      </div>
     </section>
     <div className="space-y-4 print:hidden">
       {message && <p role="status" className="font-semibold">{message}</p>}

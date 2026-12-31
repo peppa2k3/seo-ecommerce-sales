@@ -1,4 +1,6 @@
 import './globals.css';
+import { Suspense } from 'react';
+import { NavigationProgress } from '@/components/NavigationProgress';
 import type { Metadata } from 'next';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
@@ -32,6 +34,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {process.env.NEXT_PUBLIC_APP_STAGING === 'true' && <aside role="status" className="bg-amber-300 p-2 text-center font-bold">STAGING — Chỉ kiểm thử. Không đặt hàng hoặc gửi thông tin khách hàng.</aside>}
         <JsonLd data={[cfg.data?.organizationJsonLd, { '@context': 'https://schema.org', '@type': 'WebSite', url: SITE, potentialAction: { '@type': 'SearchAction', target: `${SITE}/tim-kiem?q={search_term_string}`, 'query-input': 'required name=search_term_string' } }]} />
         <Providers>
+          <Suspense fallback={null}><NavigationProgress /></Suspense>
+          <a href="#main" className="skip-link">Chuyển đến nội dung</a>
           <Header config={config} menu={menu.data ?? []} cats={cats.data ?? []} />
           <main id="main">{children}</main>
           <Footer config={config} policies={policies.data ?? []} menu={footerMenu.data ?? []} />

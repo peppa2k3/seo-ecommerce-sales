@@ -22,9 +22,9 @@ export default function QuotePage() {
     <div className="container-x py-6">
       
       <h1 className="mb-4 text-2xl font-bold">Danh sách báo giá</h1>
-      {q.items.length === 0 ? <p className="card p-6 text-center">Danh sách trống. Hãy bấm “Báo giá” ở trang sản phẩm để thêm vào đây.</p> : (
+      {q.items.length === 0 ? <div className="card p-4 text-center"><p>Danh sách trống. Hãy bấm “Báo giá” ở trang sản phẩm để thêm vào đây.</p><Link className="btn mt-3" href="/">Xem sản phẩm</Link></div> : (
         <form onSubmit={submit} className="grid gap-4 lg:grid-cols-[1fr_380px]">
-          <div className="card divide-y">
+          <div className="card divide-y divide-slate-300"><div className="bg-brand-soft p-3 font-semibold text-brand-dark">{q.items.length} sản phẩm cần báo giá</div>
             {q.items.map((i) => (
               <div key={i.id} className="flex flex-wrap items-center gap-3 p-3">
                 <div className="min-w-0 flex-1"><Link href={`/san-pham/${i.slug}`} className="font-medium hover:text-brand-dark">{i.name}</Link><p className="text-xs text-slate-500">Mã: {i.sku}</p></div>
@@ -33,12 +33,12 @@ export default function QuotePage() {
               </div>
             ))}
           </div>
-          <div className="card h-fit space-y-2 p-4">
-            <input required minLength={2} className="input" placeholder="Họ và tên *" value={f.fullName} onChange={set('fullName')} autoComplete="name" />
-            <input required pattern="[0-9+\s().\-]{8,20}" className="input" placeholder="Số điện thoại *" value={f.phone} onChange={set('phone')} autoComplete="tel" inputMode="tel" />
-            <input type="email" className="input" placeholder="Email" value={f.email} onChange={set('email')} autoComplete="email" />
-            <input className="input" placeholder="Công ty" value={f.company} onChange={set('company')} autoComplete="organization" />
-            <textarea className="input" rows={3} maxLength={1000} placeholder="Yêu cầu thêm" value={f.message} onChange={set('message')} />
+          <div className="card h-fit space-y-3 p-4"><h2 className="text-lg font-bold text-brand-dark">Thông tin liên hệ</h2><p className="text-sm text-slate-600">Nhân viên sẽ xác nhận đơn giá và thời gian giao hàng.</p>
+            <input required minLength={2} className="input" aria-label="Họ và tên *" placeholder="Họ và tên *" value={f.fullName} onChange={set('fullName')} autoComplete="name" />
+            <input required pattern="[0-9+\s().\-]{8,20}" className="input" aria-label="Số điện thoại *" placeholder="Số điện thoại *" value={f.phone} onChange={set('phone')} autoComplete="tel" inputMode="tel" />
+            <input type="email" className="input" aria-label="Email" placeholder="Email" value={f.email} onChange={set('email')} autoComplete="email" />
+            <input className="input" aria-label="Công ty" placeholder="Công ty" value={f.company} onChange={set('company')} autoComplete="organization" />
+            <textarea className="input" rows={3} maxLength={1000} aria-label="Yêu cầu thêm" placeholder="Yêu cầu thêm" value={f.message} onChange={set('message')} />
             {err && <p role="alert" className="text-sm text-accent">{err}</p>}
             <button className="btn w-full" disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi yêu cầu báo giá'}</button>
           </div>

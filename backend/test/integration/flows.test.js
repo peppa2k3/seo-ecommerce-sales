@@ -162,3 +162,26 @@ test('customer totals exclude unpaid, cancelled, returned and refunded orders', 
   assert.equal(total, 1);
   assert.deepEqual([rows[0].orders, rows[0].paid, rows[0].segment], [5, 100, 'VIP']);
 });
+
+test('catalog ranks exact SKU then part number before text, with stable pagination and no drafts', { skip }, async () => {
+  const catalog = await import('../../src/modules/catalog/catalog.service.js');
+  const store = await import('../../src/modules/catalog/storefront.service.js');
+  const brand = await M.Brand.create({name:'Rank brand',slug:'rank-brand',status:'published'});
+  const cat = await M.Category.create({name:'Rank cat',slug:'rank-cat',fullPath:'rank-cat',status:'published'});
+  const base={brand:brand._id,primaryCategory:cat._id,categories:[cat._id],kind:'part',status:'published', pricing:{mode:'public',publicPrice:1000}};
+  await M.Product.create([
+    {...base,sku:'RANK-X',slug:'rank-exact',name:'Exact fixture',publishedAt:new Date('2025-01-01')},
+    {...base,sku:'RANK-PART',slug:'rank-part',name:'Part fixture',partNumbers:['rank-x'],publishedAt:new Date('2025-02-01')},
+    {...base,sku:'RANK-OTHER',slug:'rank-related',name:'RANK-X accessory',publishedAt:new Date('2026-01-01')},
+    {...base,sku:'RANK-DRAFT',slug:'rank-draft',name:'RANK-X draft',status:'draft'},
+    {...base,sku:'A+B',slug:'rank-symbol',name:'Special exact'},
+  ]);
+  const first=await catalog.listProducts({q:'rank-x',category:'rank-cat',page:1,limit:2,skip:0},null);
+  assert.deepEqual(first.items.map(p=>p.slug),['rank-exact','rank-part']);
+  assert.ok(first.total>=3);
+  const second=await catalog.listProducts({q:'rank-x',category:'rank-cat',page:2,limit:2,skip:2},null);
+  assert.ok(second.items.some(p=>p.slug==='rank-related'));
+  assert.ok(second.items.every(p=>!['rank-exact','rank-part','rank-draft'].includes(p.slug)));
+  assert.equal((await store.suggest('RANK-X'))[0].slug,'rank-exact');
+  assert.equal((await catalog.listProducts({q:'A+B',limit:2,skip:0},null)).items[0].slug,'rank-symbol');
+});

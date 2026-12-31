@@ -10,3 +10,11 @@
 # Bản sửa trước 0.2.0
 
 - Giữ kho khi checkout, hủy giữ hàng hết hạn, xóa hàng ngừng bán, chuyển hướng SEO và nạp cấu hình cục bộ.
+
+## UI/UX demo refresh (2027-01-01)
+
+- High-contrast navy/blue navigation and footer; clearer card borders, controls and responsive menu disclosures.
+- Delayed route progress and accessible loading placeholders; keyboard-friendly menu and suggestions; stale search and model responses ignored.
+- A4 sales quote / order sheet: issuer and customer details, repeatable column headings, line totals, draft indicator, saved-price-only printing, and non-splitting totals.
+- Exact SKU, then exact part number, then text matches with disjoint pagination; authenticated tier pricing resets after logout; no accidental overwrite after a failed cart read.
+- Browser fixture tests at 320/390/768/1280 px, slow navigation, race-safe suggestions and 40-line PDF. Existing staging restrictions, replica/database/media volumes and credentials retained.

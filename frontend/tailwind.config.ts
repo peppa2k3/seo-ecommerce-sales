@@ -1,9 +1,9 @@
 import type { Config } from 'tailwindcss';
-// Palette taken from the reference site: sky-blue controls, red wordmark, pale-grey page.
+// High-contrast B2B storefront palette.
 export default {
   content: ['./src/**/*.{ts,tsx}'],
   theme: { extend: {
-    colors: { brand: { DEFAULT: '#2f93d0', dark: '#1f6fa3', soft: '#e8f3fb' }, accent: { DEFAULT: '#d4202c', dark: '#a8141f' }, page: '#f3f5f7', ink: '#1f2933' },
+    colors: { brand: { DEFAULT: '#075aa3', dark: '#083c70', soft: '#e8f2fc' }, accent: { DEFAULT: '#b91c2f', dark: '#8c1322' }, page: '#eef2f6', ink: '#162438' },
     fontFamily: { sans: ['var(--font-sans)', 'system-ui', 'sans-serif'] },
   } },
   plugins: [],

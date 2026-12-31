@@ -5,6 +5,7 @@ import { paths } from '../seo/seo.service.js';
 import { cards } from './storefront.service.js';
 import { breadcrumbJsonLd, buildCanonical, robotsFor } from '../../domain/seo.js';
 import { env } from '../../config/env.js';
+import { rankedProducts } from './product-search.js';
 
 const rx = (s) => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 
@@ -39,12 +40,12 @@ export async function modelLanding(brandSlug, slug, viewer = null) {
       robots: indexable ? robotsFor({ status: model.status, kind: 'model', seoRobots: model.seo?.robots }) : 'noindex,follow', jsonLd: [breadcrumbJsonLd(crumbs, env.siteUrl)] } };
 }
 /** Search by model name/code/alias OR supply part number. Returns hints only; compatibility still needs verified links. */
-export async function search(q) {
+export async function search(q, { includeProducts = true } = {}) {
   const [models, products] = await Promise.all([
     MachineModel.find({ status: 'published', $or: [{ name: rx(q) }, { modelCode: rx(q) }, { aliases: rx(q) }] }).populate('brand', 'slug name').limit(10).lean(),
-    Product.find({ status: 'published', $or: [{ partNumbers: rx(q) }, { sku: rx(q) }] }).select('name slug sku partNumbers').limit(10).lean(),
+    includeProducts ? rankedProducts({ filter: { status: 'published' }, query: q, fields: 'name slug sku partNumbers', sort: { name: 1 }, limit: 10, match: 'part' }) : Promise.resolve({ items: [] }),
   ]);
-  return { models: models.map((m) => ({ name: m.name, modelCode: m.modelCode, brand: m.brand?.name, path: paths.model(m.brand.slug, m.slug) })), products };
+  return { models: models.filter(m => m.brand).map((m) => ({ name: m.name, modelCode: m.modelCode, brand: m.brand?.name, path: paths.model(m.brand.slug, m.slug) })), products: products.items };
 }
 
 /* ---- Admin ---- */

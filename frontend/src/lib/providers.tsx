@@ -39,7 +39,7 @@ export function Providers({ children }: { children: ReactNode }) {
     items,
     add: (i, qty = 1) => persist(items.some((x) => x.id === i.id) ? items.map((x) => (x.id === i.id ? { ...x, qty: Math.min(9999, x.qty + qty) } : x)) : [...items, { ...i, qty }]),
     remove: (id) => persist(items.filter((x) => x.id !== id)),
-    setQty: (id, q) => persist(items.map((x) => (x.id === id ? { ...x, qty: Math.max(1, Math.min(9999, q)) } : x))),
+    setQty: (id, q) => persist(items.map((x) => (x.id === id ? { ...x, qty: Math.max(1, Math.min(9999, Math.floor(q || 1))) } : x))),
     clear: () => persist([]),
   }), [items]);
   return <AuthCtx.Provider value={auth}><QuoteCtx.Provider value={quote}><CartCtx.Provider value={{ count, refresh: refreshCart }}>{children}</CartCtx.Provider></QuoteCtx.Provider></AuthCtx.Provider>;

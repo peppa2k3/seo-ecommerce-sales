@@ -12,7 +12,11 @@ export function BuyBox({ slug, initial, phone, zaloUrl }: { slug: string; initia
   const { user, ready } = useAuth();
   const [p, setP] = useState(initial);
   useEffect(() => { track('view_item', { currency: 'VND', value: initial.price?.amount ?? undefined, items: [item({ sku: initial.sku, name: initial.name, price: initial.price?.amount })] }); }, [initial]);
-  useEffect(() => { if (!ready || !user) return; api(`/catalog/products/${encodeURIComponent(slug)}`).then((r) => { if (r.ok) setP({ ...initial, price: r.data.product.price, stock: r.data.product.stock }); }); }, [ready, user, slug, initial]);
+  useEffect(() => {
+    let active = true; setP(initial);
+    if (ready && user) api(`/catalog/products/${encodeURIComponent(slug)}`).then(r => { if (active && r.ok) setP({ ...initial, price: r.data.product.price, stock: r.data.product.stock }); });
+    return () => { active = false; };
+  }, [ready, user, slug, initial]);
   return (
     <div className="mt-4 space-y-3 rounded-lg bg-brand-soft p-4">
       <PriceLabel price={p.price} big />

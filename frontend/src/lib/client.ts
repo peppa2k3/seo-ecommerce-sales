@@ -19,9 +19,11 @@ export async function api<T = any>(path: string, init: { method?: string; body?:
     if (token) headers.authorization = `Bearer ${token}`;
     return fetch(`/api/v1${path}`, { method: init.method ?? (init.body || init.form ? 'POST' : 'GET'), credentials: 'include', headers, body: init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined) });
   };
+  try {
   let r = await call();
   if (r.status === 401 && token) { await refreshToken(); r = await call(); } // expired access token -> one silent retry
   const j = await r.json().catch(() => ({}));
   return { ok: r.ok, status: r.status, data: j.data, meta: j.meta, error: j.error };
+  } catch { return { ok: false, status: 0, data: undefined as T, error: { code: "NETWORK", message: "Mất kết nối. Kiểm tra lại kết quả trước khi thử lại." } }; }
 }
 export const errMsg = (r: ApiResult) => (r.error ? `${r.error.message}${r.error.code ? ` (${r.error.code})` : ''}` : `Lỗi ${r.status}`);

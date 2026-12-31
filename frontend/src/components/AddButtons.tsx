@@ -10,12 +10,13 @@ export type Buyable = { _id: string; sku: string; name: string; slug: string; im
 export function AddButtons({ p, withQty = false, compact = false }: { p: Buyable; withQty?: boolean; compact?: boolean }) {
   const cart = useCart(); const quote = useQuote();
   const [qty, setQty] = useState(1); const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false);
-  const n = Math.max(1, Math.min(9999, qty || 1));
+  const n = Math.max(1, Math.min(9999, Math.floor(qty || 1)));
 
   async function addCart() {
     setBusy(true); setMsg(null);
     const cur = await api('/shop/cart');
-    const existing = cur.ok ? ((cur.data.lines as any[]).find((l) => String(l.productId) === p._id)?.qty ?? 0) : 0;
+    if (!cur.ok) { setBusy(false); return setMsg(errMsg(cur)); }
+    const existing = ((cur.data.lines as any[]).find((l) => String(l.productId) === p._id)?.qty ?? 0);
     const r = await api(`/shop/cart/items/${p._id}`, { method: 'PUT', body: { qty: Math.min(9999, existing + n) } });
     setBusy(false);
     if (!r.ok) return setMsg(errMsg(r));
@@ -28,7 +29,7 @@ export function AddButtons({ p, withQty = false, compact = false }: { p: Buyable
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         {withQty && <input aria-label="Số lượng" type="number" min={1} max={9999} value={qty} onChange={(e) => setQty(Number(e.target.value))} className="input !w-20" />}
-        {p.price.canAddToCart && <button className={compact ? 'btn !px-3 !py-1.5' : 'btn'} disabled={busy} onClick={addCart}>Thêm vào giỏ</button>}
+        {p.price.canAddToCart && <button className={compact ? 'btn !px-3 !py-1.5' : 'btn'} disabled={busy} onClick={addCart}>{busy ? 'Đang thêm…' : 'Thêm vào giỏ'}</button>}
         <button className={compact ? 'btn-outline !px-3 !py-1.5' : 'btn-outline'} onClick={addQuote}>{p.price.canAddToCart ? 'Báo giá' : 'Thêm vào báo giá'}</button>
       </div>
       {msg && <p role="status" className="text-sm text-slate-600">{msg}</p>}
