@@ -1,3 +1,4 @@
+import { tr } from '@/lib/server';
 import type { Metadata } from 'next';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
@@ -9,7 +10,7 @@ type Props = { params: { slug: string }; searchParams: Record<string, string | u
 const LIMIT = 24;
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const r = await sget<any>(`/catalog/brands/${encodeURIComponent(params.slug)}`);
-  if (!r.data) return noindexMeta('Không tìm thấy thương hiệu');
+  if (!r.data) return noindexMeta(tr("Không tìm thấy thương hiệu"));
   const page = Number(searchParams.page) || 1;
   return metaFrom(r.data.seo, { canonical: page > 1 ? `${r.data.seo.canonical}?page=${page}` : r.data.seo.canonical });
 }

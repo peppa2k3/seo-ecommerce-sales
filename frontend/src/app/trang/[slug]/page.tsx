@@ -1,3 +1,4 @@
+import { tr } from '@/lib/server';
 import type { Metadata } from 'next';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
@@ -6,7 +7,7 @@ import { metaFrom, missing, noindexMeta, sget } from '@/lib/server';
 type Props = { params: { slug: string } };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const r = await sget<any>(`/content/pages/${encodeURIComponent(params.slug)}`, { revalidate: 300 });
-  return r.data ? metaFrom(r.data.seo) : noindexMeta('Không tìm thấy trang');
+  return r.data ? metaFrom(r.data.seo) : noindexMeta(tr("Không tìm thấy trang"));
 }
 export default async function StaticPage({ params }: Props) {
   const slug = decodeURIComponent(params.slug);

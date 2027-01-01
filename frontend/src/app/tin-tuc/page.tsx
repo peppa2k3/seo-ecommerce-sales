@@ -1,5 +1,6 @@
+import { tr, alternatives } from '@/lib/server';
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/i18n/client';
 import { Img } from '@/components/Img';
 import { Pagination } from '@/components/Pagination';
 import { dateVi } from '@/lib/format';
@@ -9,15 +10,15 @@ type Props = { searchParams: Record<string, string | undefined> };
 const LIMIT = 12;
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const page = Number(searchParams.page) || 1;
-  return { title: 'Tin tức & hướng dẫn', description: 'Hướng dẫn sử dụng, bảo trì, khắc phục sự cố máy in và máy photocopy.', alternates: { canonical: page > 1 ? `/tin-tuc?page=${page}` : '/tin-tuc' }, robots: searchParams.topic ? { index: false, follow: true } : undefined };
+  return { title: tr("Tin tức & hướng dẫn"), description: tr("Hướng dẫn sử dụng, bảo trì, khắc phục sự cố máy in và máy photocopy."), alternates: alternatives(page > 1 ? `/tin-tuc?page=${page}` : '/tin-tuc'), robots: searchParams.topic ? { index: false, follow: true } : undefined };
 }
 export default async function News({ searchParams }: Props) {
   const page = Math.max(1, Number(searchParams.page) || 1);
   const r = await sget<any[]>(`/content/articles${qs({ page, limit: LIMIT, topic: searchParams.topic })}`, { revalidate: 120 });
   return (
     <div className="container-x py-6">
-      <h1 className="mb-4 text-2xl font-bold">Tin tức & hướng dẫn</h1>
-      {(r.data ?? []).length === 0 && <p className="card p-6 text-center text-slate-500">Chưa có bài viết.</p>}
+      <h1 className="mb-4 text-2xl font-bold">{tr("Tin tức & hướng dẫn")}</h1>
+      {(r.data ?? []).length === 0 && <p className="card p-6 text-center text-slate-500">{tr("Chưa có bài viết.")}</p>}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {(r.data ?? []).map((a) => (
           <article key={a.slug} className="card overflow-hidden">

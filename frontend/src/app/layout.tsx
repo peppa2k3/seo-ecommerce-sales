@@ -1,3 +1,5 @@
+import { LanguageProvider } from '@/i18n/client';
+import { tr, language } from '@/lib/server';
 import './globals.css';
 import type { Metadata } from 'next';
 import Script from 'next/script';
@@ -15,10 +17,10 @@ const font = Be_Vietnam_Pro({ subsets: ['vietnamese', 'latin'], weight: ['400', 
 
 export async function generateMetadata(): Promise<Metadata> {
   const c = (await sget<any>('/content/config', { revalidate: 300 })).data?.config;
-  const name = c?.siteName ?? 'Cửa hàng';
+  const name = c?.siteName ?? tr("Cửa hàng");
   return {
     metadataBase: new URL(SITE), title: { default: c?.defaultSeo?.title ?? name, template: `%s | ${name}` }, description: c?.defaultSeo?.description,
-    verification: c?.gscVerification ? { google: c.gscVerification } : undefined, openGraph: { siteName: name, locale: 'vi_VN', type: 'website' },
+    verification: c?.gscVerification ? { google: c.gscVerification } : undefined, openGraph: { siteName: name, locale: language() === 'en' ? 'en_US' : 'vi_VN', type: 'website' },
   };
 }
 
@@ -29,15 +31,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   ]);
   const config = cfg.data?.config ?? null; const ga = config?.ga4MeasurementId;
   return (
-    <html lang="vi" className={font.variable}>
+    <html lang={language()} className={font.variable}>
       <body className="font-sans">
         <JsonLd data={[cfg.data?.organizationJsonLd, { '@context': 'https://schema.org', '@type': 'WebSite', url: SITE, potentialAction: { '@type': 'SearchAction', target: `${SITE}/tim-kiem?q={search_term_string}`, 'query-input': 'required name=search_term_string' } }]} />
-        <Providers>
+        <LanguageProvider value={language()}><Providers>
           <Header config={config} menu={menu.data ?? []} cats={cats.data ?? []} />
           <main id="main">{children}</main>
           <Footer config={config} policies={policies.data ?? []} menu={footerMenu.data ?? []} />
           <FloatingContact zaloUrl={config?.zaloUrl} fanpageUrl={config?.fanpageUrl} phone={config?.hotline} />
-        </Providers>
+        </Providers></LanguageProvider>
         {ga && (<><Script src={`https://www.googletagmanager.com/gtag/js?id=${ga}`} strategy="afterInteractive" /><Script id="ga4" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}window.gtag=gtag;gtag('js',new Date());gtag('config','${ga}');`}</Script></>)}
       </body>
     </html>

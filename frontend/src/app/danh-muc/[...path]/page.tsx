@@ -1,5 +1,6 @@
+import { tr } from '@/lib/server';
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/i18n/client';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
 import { Pagination } from '@/components/Pagination';
@@ -14,7 +15,7 @@ const isFiltered = (s: Props['searchParams']) => !!(s.brand || s.type || (s.sort
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const r = await sget<any>(`/catalog/category${qs({ path: full(params.path) })}`);
-  if (!r.data) return noindexMeta('Không tìm thấy danh mục');
+  if (!r.data) return noindexMeta(tr("Không tìm thấy danh mục"));
   const page = Number(searchParams.page) || 1, base = r.data.seo.canonical;
   // Filter/sort variants: noindex + canonical to the clean category. Deep pages: self-canonical.
   return metaFrom(r.data.seo, { noindex: isFiltered(searchParams), canonical: isFiltered(searchParams) || page === 1 ? base : `${base}?page=${page}` });

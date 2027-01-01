@@ -1,3 +1,18 @@
+import { headers } from 'next/headers';
+import { translate, localPath, type Locale } from '../i18n/locale';
+
+export function language(): Locale {
+  return headers().get('x-store-language') === 'en' ? 'en' : 'vi';
+}
+export const tr = (text: string) => translate(language(), text);
+
+export function alternatives(path: string) {
+  const url = new URL(path, SITE);
+  const vi = localPath(url.pathname + url.search, 'vi');
+  const en = localPath(vi, 'en');
+  return { canonical: language() === 'en' ? en : vi, languages: { vi, en, 'x-default': vi } };
+}
+
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 
@@ -28,8 +43,8 @@ export async function missing(path: string): Promise<never> {
     notFound();
   }
   if (!target?.to || target.to === path) notFound();
-  if (target.code === 302 || target.code === 307) redirect(target.to);
-  permanentRedirect(target.to);
+  if (target.code === 302 || target.code === 307) redirect(localPath(target.to, language()));
+  permanentRedirect(localPath(target.to, language()));
 }
 
 /** Map the API's `seo` block to Next metadata. `noindex` forces noindex (filters, pagination variants, utility pages). */
@@ -39,9 +54,9 @@ export function metaFrom(seo: any, o: { noindex?: boolean; canonical?: string; i
   const canonical = o.canonical ?? seo?.canonical;
   return {
     title: seo?.title, description: seo?.description ?? undefined,
-    alternates: canonical ? { canonical } : undefined,
+    alternates: canonical ? alternatives(canonical) : undefined,
     robots: { index: idx === 'index', follow: fol !== 'nofollow' },
-    openGraph: { title: seo?.title, description: seo?.description ?? undefined, url: canonical, type: 'website', images: o.image ? [{ url: o.image }] : undefined },
+    openGraph: { title: seo?.title, description: seo?.description ?? undefined, url: canonical ? alternatives(canonical).canonical : undefined, locale: language() === "en" ? "en_US" : "vi_VN", type: 'website', images: o.image ? [{ url: o.image }] : undefined },
   };
 }
 export const noindexMeta = (title: string): Metadata => ({ title, robots: { index: false, follow: true } });
